@@ -1,0 +1,49 @@
+services:
+
+  db:
+    image: postgis/postgis:17-3.5
+    container_name: aharaloop_db
+
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: aharaloop
+      POSTGRES_USER: ahara_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+
+    ports:
+      - "5432:5432"
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ahara_user -d aharaloop"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+
+    container_name: aharaloop_api
+
+    restart: unless-stopped
+
+    env_file:
+      - ./backend/.env
+
+    ports:
+      - "8000:8000"
+
+    volumes:
+      - ./backend:/app
+
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  postgres_data:

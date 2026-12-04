@@ -1,0 +1,40 @@
+# Environment & secrets
+.env
+**/.env
+**/.env.*
+!**/.env.example
+
+# Python / FastAPI backend
+**/venv/
+**/.venv/
+**/__pycache__/
+**/*.py[cod]
+**/.pytest_cache/
+**/uploads/
+**/*.log
+
+# Vercel local state
+.vercel/
+**/.vercel/
+
+# Mobile / Node / Android / iOS generated build artifacts
+mobile/node_modules/
+mobile/.bundle/
+mobile/android/.gradle/
+mobile/android/.kotlin/
+mobile/android/build/
+mobile/android/app/.cxx/
+mobile/android/app/build/
+mobile/android/local.properties
+mobile/ios/Pods/
+mobile/ios/build/
+mobile/coverage/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local agent / AI tooling
+.agents/

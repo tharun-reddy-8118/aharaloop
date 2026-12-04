@@ -1,0 +1,11 @@
+
+fastapi[standard]
+sqlalchemy>=2.0,<3.0
+alembic>=1.13
+psycopg[binary]>=3.2
+geoalchemy2
+pydantic-settings
+pydantic[email]
+PyJWT[crypto]
+pwdlib[argon2]
+python-dotenv

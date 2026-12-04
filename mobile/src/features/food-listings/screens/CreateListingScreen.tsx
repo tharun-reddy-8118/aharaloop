@@ -1,0 +1,343 @@
+import React, {useState} from 'react';
+import {
+  Alert,
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
+import {NativeStackScreenProps} from '@react-navigation/native-stack';
+import {useMutation, useQueryClient} from '@tanstack/react-query';
+import {launchImageLibrary} from 'react-native-image-picker';
+import {Camera, X} from 'lucide-react-native';
+
+import {listingsApi} from '../../../api/endpoints/listings.api';
+import {ApiError} from '../../../api/interceptors';
+import {
+  AppHeader,
+  AppInput,
+  PrimaryButton,
+  SecondaryButton,
+} from '../../../components/common';
+import {useCurrentLocation} from '../../../hooks/useCurrentLocation';
+import {AppStackParamList} from '../../../navigation/AppNavigator';
+import {colors, radius, shadows, spacing, typography} from '../../../theme/tokens';
+import {
+  DistributionMode,
+  FoodCategory,
+  StorageType,
+} from '../../../types/models';
+
+type Props = NativeStackScreenProps<AppStackParamList, 'CreateListing'>;
+
+const CATEGORIES: FoodCategory[] = [
+  'COOKED_MEALS',
+  'PACKAGED_FOOD',
+  'FRUITS',
+  'VEGETABLES',
+  'BAKERY',
+  'GROCERIES',
+  'OTHER',
+];
+
+const MODES: DistributionMode[] = ['DIRECT', 'ASSISTED', 'BOTH'];
+const STORAGES: StorageType[] = ['AMBIENT', 'REFRIGERATED', 'FROZEN'];
+
+export const CreateListingScreen: React.FC<Props> = ({navigation}) => {
+  const queryClient = useQueryClient();
+  const {coords} = useCurrentLocation();
+
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [category, setCategory] = useState<FoodCategory>('COOKED_MEALS');
+  const [quantity, setQuantity] = useState('10');
+  const [quantityUnit, setQuantityUnit] = useState('servings');
+  const [distributionMode, setDistributionMode] = useState<DistributionMode>('BOTH');
+  const [storageType, setStorageType] = useState<StorageType>('AMBIENT');
+  const [pickupAddress, setPickupAddress] = useState('');
+  const [isVegetarian, setIsVegetarian] = useState(true);
+  const [hoursAvailable, setHoursAvailable] = useState('4');
+  const [pickedImages, setPickedImages] = useState<
+    Array<{uri: string; type: string; name: string}>
+  >([]);
+
+  const handlePickImages = async () => {
+    const result = await launchImageLibrary({
+      mediaType: 'photo',
+      selectionLimit: 4,
+    });
+    if (result.assets) {
+      const valid = result.assets
+        .filter(a => a.uri)
+        .map((a, idx) => ({
+          uri: a.uri!,
+          type: a.type ?? 'image/jpeg',
+          name: a.fileName ?? `food_${Date.now()}_${idx}.jpg`,
+        }));
+      setPickedImages(prev => [...prev, ...valid].slice(0, 4));
+    }
+  };
+
+  const createMutation = useMutation({
+    mutationFn: async () => {
+      const now = new Date();
+      const hrs = Math.max(1, Number(hoursAvailable) || 4);
+      const preparedAt = new Date(now.getTime() - 30 * 60 * 1000).toISOString();
+      const availableFrom = now.toISOString();
+      const availableUntil = new Date(
+        now.getTime() + hrs * 3600 * 1000,
+      ).toISOString();
+      const expiresAt = new Date(
+        now.getTime() + (hrs + 2) * 3600 * 1000,
+      ).toISOString();
+
+      const created = await listingsApi.create({
+        title: title.trim(),
+        description: description.trim() || null,
+        category,
+        quantity: Math.max(1, Number(quantity) || 1),
+        quantity_unit: quantityUnit.trim() || 'servings',
+        distribution_mode: distributionMode,
+        pickup_address: pickupAddress.trim(),
+        latitude: coords.latitude,
+        longitude: coords.longitude,
+        prepared_at: preparedAt,
+        available_from: availableFrom,
+        available_until: availableUntil,
+        expires_at: expiresAt,
+        storage_type: storageType,
+        allergen_info: [],
+        is_vegetarian: isVegetarian,
+      });
+
+      if (pickedImages.length > 0) {
+        await listingsApi.uploadImages(created.id, pickedImages);
+      }
+      return created;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({queryKey: ['my-listings']});
+      queryClient.invalidateQueries({queryKey: ['nearby-listings']});
+      Alert.alert('Published', 'Your surplus food listing is now live!', [
+        {text: 'OK', onPress: () => navigation.goBack()},
+      ]);
+    },
+    onError: err => {
+      Alert.alert('Create Failed', (err as unknown as ApiError).message);
+    },
+  });
+
+  const canSubmit = title.trim().length >= 3 && pickupAddress.trim().length >= 5;
+
+  return (
+    <SafeAreaView style={styles.safe}>
+      <AppHeader title="Create Food Listing" onBack={() => navigation.goBack()} />
+      <ScrollView contentContainerStyle={styles.content}>
+        <View style={[styles.card, shadows.card]}>
+          <AppInput
+            label="Title"
+            placeholder="Home-Cooked Dal, Rice & Vegetables"
+            value={title}
+            onChangeText={setTitle}
+          />
+          <AppInput
+            label="Description (optional)"
+            placeholder="Prepared today, hygienically packed."
+            value={description}
+            onChangeText={setDescription}
+          />
+          <View style={styles.row}>
+            <View style={styles.half}>
+              <AppInput
+                label="Quantity"
+                keyboardType="number-pad"
+                value={quantity}
+                onChangeText={setQuantity}
+              />
+            </View>
+            <View style={styles.half}>
+              <AppInput
+                label="Unit"
+                value={quantityUnit}
+                onChangeText={setQuantityUnit}
+              />
+            </View>
+          </View>
+          <AppInput
+            label="Pickup Address"
+            placeholder="Plot 42, Madhapur, Hyderabad"
+            value={pickupAddress}
+            onChangeText={setPickupAddress}
+          />
+          <AppInput
+            label="Available For (hours)"
+            keyboardType="number-pad"
+            value={hoursAvailable}
+            onChangeText={setHoursAvailable}
+          />
+
+          <View style={styles.switchRow}>
+            <Text style={styles.label}>Vegetarian</Text>
+            <Switch
+              value={isVegetarian}
+              onValueChange={setIsVegetarian}
+              trackColor={{true: colors.primaryGreen}}
+            />
+          </View>
+        </View>
+
+        <View style={[styles.card, shadows.card]}>
+          <Text style={styles.label}>Category</Text>
+          <View style={styles.chips}>
+            {CATEGORIES.map(c => (
+              <Pressable
+                key={c}
+                onPress={() => setCategory(c)}
+                style={[styles.chip, category === c && styles.chipActive]}>
+                <Text
+                  style={[
+                    styles.chipText,
+                    category === c && styles.chipTextActive,
+                  ]}>
+                  {c.replace(/_/g, ' ')}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+
+          <Text style={[styles.label, styles.mt]}>Distribution Mode</Text>
+          <View style={styles.chips}>
+            {MODES.map(m => (
+              <Pressable
+                key={m}
+                onPress={() => setDistributionMode(m)}
+                style={[
+                  styles.chip,
+                  distributionMode === m && styles.chipActive,
+                ]}>
+                <Text
+                  style={[
+                    styles.chipText,
+                    distributionMode === m && styles.chipTextActive,
+                  ]}>
+                  {m}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+
+          <Text style={[styles.label, styles.mt]}>Storage Type</Text>
+          <View style={styles.chips}>
+            {STORAGES.map(s => (
+              <Pressable
+                key={s}
+                onPress={() => setStorageType(s)}
+                style={[styles.chip, storageType === s && styles.chipActive]}>
+                <Text
+                  style={[
+                    styles.chipText,
+                    storageType === s && styles.chipTextActive,
+                  ]}>
+                  {s}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+
+        <View style={[styles.card, shadows.card]}>
+          <Text style={styles.label}>Food Photos (up to 4)</Text>
+          <SecondaryButton
+            title="Select Photos"
+            leftIcon={<Camera size={18} color={colors.primaryGreen} />}
+            onPress={handlePickImages}
+            style={styles.mtSm}
+          />
+          {pickedImages.length > 0 ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.previewRow}>
+              {pickedImages.map((img, idx) => (
+                <View key={img.uri} style={styles.previewWrap}>
+                  <Image source={{uri: img.uri}} style={styles.previewImg} />
+                  <Pressable
+                    onPress={() =>
+                      setPickedImages(prev => prev.filter((_, i) => i !== idx))
+                    }
+                    style={styles.removeBtn}>
+                    <X size={14} color={colors.white} />
+                  </Pressable>
+                </View>
+              ))}
+            </ScrollView>
+          ) : null}
+        </View>
+
+        <PrimaryButton
+          title="Publish Food Listing"
+          disabled={!canSubmit}
+          loading={createMutation.isPending}
+          onPress={() => createMutation.mutate()}
+        />
+      </ScrollView>
+    </SafeAreaView>
+  );
+};
+
+const styles = StyleSheet.create({
+  safe: {flex: 1, backgroundColor: colors.background},
+  content: {padding: spacing.lg, gap: spacing.lg, paddingBottom: spacing.xxl},
+  card: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  row: {flexDirection: 'row', gap: spacing.md},
+  half: {flex: 1},
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: spacing.xs,
+  },
+  label: {...typography.label, marginBottom: spacing.xs},
+  mt: {marginTop: spacing.md},
+  mtSm: {marginTop: spacing.sm},
+  chips: {flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm},
+  chip: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs + 2,
+    borderRadius: radius.full,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  chipActive: {
+    backgroundColor: colors.primaryGreen,
+    borderColor: colors.primaryGreen,
+  },
+  chipText: {...typography.caption, fontWeight: '600', color: colors.textPrimary},
+  chipTextActive: {color: colors.white},
+  previewRow: {gap: spacing.sm, marginTop: spacing.md},
+  previewWrap: {position: 'relative'},
+  previewImg: {width: 84, height: 84, borderRadius: radius.md},
+  removeBtn: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    width: 22,
+    height: 22,
+    borderRadius: radius.full,
+    backgroundColor: colors.danger,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});
+
