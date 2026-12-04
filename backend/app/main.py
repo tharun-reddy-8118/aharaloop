@@ -1,5 +1,6 @@
 
 import asyncio
+import inspect
 import logging
 import uuid
 from contextlib import asynccontextmanager
@@ -57,12 +58,25 @@ async def lifespan(_app: FastAPI):
             pass
 
 
-app = FastAPI(
-    title=settings.APP_NAME,
-    description="Food Redistribution Platform",
-    version="0.1.0",
-    lifespan=lifespan,
-)
+fastapi_kwargs: dict = {
+    "title": settings.APP_NAME,
+    "description": "Food Redistribution Platform",
+    "version": "0.1.0",
+    "lifespan": lifespan,
+}
+if "telemetry" in inspect.signature(FastAPI.__init__).parameters:
+    # Vercel's Python runtime injects an older opentelemetry._logs.get_logger
+    # alongside active global providers, causing FastAPI's native telemetry to
+    # raise TypeError on ASGI requests when left enabled.
+    fastapi_kwargs["telemetry"] = {
+        "tracing": False,
+        "metrics": False,
+        "logs": False,
+        "operation_spans": False,
+        "auto_configure": False,
+    }
+
+app = FastAPI(**fastapi_kwargs)
 
 app.add_middleware(
     CORSMiddleware,
