@@ -2,7 +2,8 @@ import {Platform} from 'react-native';
 
 // Set your Vercel HTTPS origin (without trailing slash) once deployed to test on a physical phone,
 // e.g. 'https://aharaloop-api.vercel.app'
-const DEPLOYED_BACKEND_URL: string | null = null;
+const DEPLOYED_BACKEND_URL: string | null =
+  'https://backend-sand-one-34.vercel.app';
 
 const LOCAL_MEDIA_URL =
   Platform.OS === 'android'
