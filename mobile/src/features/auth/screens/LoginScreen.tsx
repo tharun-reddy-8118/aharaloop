@@ -42,11 +42,16 @@ export const LoginScreen: React.FC<Props> = ({navigation}) => {
   const {
     control,
     handleSubmit,
+    getValues,
     formState: {errors},
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
     defaultValues: {email_or_phone: '', password: ''},
   });
+
+  const needsActivation =
+    apiError !== null &&
+    apiError.toLowerCase().includes('not activated');
 
   const onSubmit = async (values: LoginFormValues) => {
     setApiError(null);
@@ -123,6 +128,18 @@ export const LoginScreen: React.FC<Props> = ({navigation}) => {
               leftIcon={<LogIn size={18} color={colors.white} />}
               style={styles.submitBtn}
             />
+            {needsActivation ? (
+              <SecondaryButton
+                title="Activate Account via Code / Resend Email"
+                onPress={() => {
+                  const entered = getValues('email_or_phone').trim();
+                  navigation.navigate('ActivateAccount', {
+                    email: entered.includes('@') ? entered : '',
+                  });
+                }}
+                style={styles.activateBtn}
+              />
+            ) : null}
             <SecondaryButton
               title="Create a new account"
               onPress={() => navigation.navigate('Register')}
@@ -163,4 +180,5 @@ const styles = StyleSheet.create({
     marginBottom: spacing.lg,
   },
   submitBtn: {marginTop: spacing.xs, marginBottom: spacing.md},
+  activateBtn: {marginBottom: spacing.md},
 });

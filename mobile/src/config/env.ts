@@ -12,6 +12,13 @@ const LOCAL_MEDIA_URL =
 
 const MEDIA_BASE_URL = DEPLOYED_BACKEND_URL ?? LOCAL_MEDIA_URL;
 
+export function resolveMediaUrl(url: string): string {
+  if (url.startsWith('http://') || url.startsWith('https://')) {
+    return url;
+  }
+  return `${MEDIA_BASE_URL}${url.startsWith('/') ? '' : '/'}${url}`;
+}
+
 export const ENV = {
   APP_NAME: 'AharaLoop',
   API_BASE_URL: `${MEDIA_BASE_URL}/api/v1`,

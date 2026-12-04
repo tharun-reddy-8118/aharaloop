@@ -33,7 +33,7 @@ import {
   SecondaryButton,
   StatusBadge,
 } from '../../../components/common';
-import {ENV} from '../../../config/env';
+import {ENV, resolveMediaUrl} from '../../../config/env';
 import {AppStackParamList} from '../../../navigation/AppNavigator';
 import {useAuthStore} from '../../../store/authStore';
 import {colors, radius, shadows, spacing, typography} from '../../../theme/tokens';
@@ -124,7 +124,7 @@ export const FoodListingDetailScreen: React.FC<Props> = ({route, navigation}) =>
               {images.map(img => (
                 <Image
                   key={img.id}
-                  source={{uri: `${ENV.MEDIA_BASE_URL}${img.image_url}`}}
+                  source={{uri: resolveMediaUrl(img.image_url)}}
                   style={styles.foodImage}
                 />
               ))}

@@ -2,6 +2,8 @@ import React, {useState} from 'react';
 import {
   Alert,
   Image,
+  PermissionsAndroid,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,7 +14,7 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {useMutation, useQueryClient} from '@tanstack/react-query';
-import {launchImageLibrary} from 'react-native-image-picker';
+import {launchCamera} from 'react-native-image-picker';
 import {Camera, X} from 'lucide-react-native';
 
 import {listingsApi} from '../../../api/endpoints/listings.api';
@@ -65,18 +67,65 @@ export const CreateListingScreen: React.FC<Props> = ({navigation}) => {
     Array<{uri: string; type: string; name: string}>
   >([]);
 
-  const handlePickImages = async () => {
-    const result = await launchImageLibrary({
+  const requestCameraPermission = async (): Promise<boolean> => {
+    if (Platform.OS !== 'android') {
+      return true;
+    }
+    const granted = await PermissionsAndroid.request(
+      PermissionsAndroid.PERMISSIONS.CAMERA,
+      {
+        title: 'Camera Permission',
+        message:
+          'AharaLoop requires live camera access to verify real food before publishing.',
+        buttonPositive: 'Allow',
+        buttonNegative: 'Cancel',
+      },
+    );
+    return granted === PermissionsAndroid.RESULTS.GRANTED;
+  };
+
+  const handleCaptureLivePhoto = async () => {
+    if (pickedImages.length >= 4) {
+      Alert.alert('Photo Limit', 'You can attach up to 4 live food photos.');
+      return;
+    }
+
+    const allowed = await requestCameraPermission();
+    if (!allowed) {
+      Alert.alert(
+        'Camera Permission Needed',
+        'Please allow camera access in settings to verify real food photos.',
+      );
+      return;
+    }
+
+    const result = await launchCamera({
       mediaType: 'photo',
-      selectionLimit: 4,
+      cameraType: 'back',
+      maxWidth: 1080,
+      maxHeight: 1080,
+      quality: 0.7,
+      saveToPhotos: false,
     });
+
+    if (result.didCancel) {
+      return;
+    }
+    if (result.errorCode || result.errorMessage) {
+      Alert.alert(
+        'Camera Unavailable',
+        result.errorMessage ?? 'Could not capture a live photo from your camera.',
+      );
+      return;
+    }
+
     if (result.assets) {
       const valid = result.assets
         .filter(a => a.uri)
         .map((a, idx) => ({
           uri: a.uri!,
           type: a.type ?? 'image/jpeg',
-          name: a.fileName ?? `food_${Date.now()}_${idx}.jpg`,
+          name: a.fileName ?? `food_live_${Date.now()}_${idx}.jpg`,
         }));
       setPickedImages(prev => [...prev, ...valid].slice(0, 4));
     }
@@ -84,6 +133,10 @@ export const CreateListingScreen: React.FC<Props> = ({navigation}) => {
 
   const createMutation = useMutation({
     mutationFn: async () => {
+      if (pickedImages.length === 0) {
+        throw new Error('Take at least 1 live camera photo before publishing.');
+      }
+
       const now = new Date();
       const hrs = Math.max(1, Number(hoursAvailable) || 4);
       const preparedAt = new Date(now.getTime() - 30 * 60 * 1000).toISOString();
@@ -114,8 +167,11 @@ export const CreateListingScreen: React.FC<Props> = ({navigation}) => {
         is_vegetarian: isVegetarian,
       });
 
-      if (pickedImages.length > 0) {
+      try {
         await listingsApi.uploadImages(created.id, pickedImages);
+      } catch (uploadErr) {
+        await listingsApi.cancel(created.id).catch(() => {});
+        throw uploadErr;
       }
       return created;
     },
@@ -127,11 +183,18 @@ export const CreateListingScreen: React.FC<Props> = ({navigation}) => {
       ]);
     },
     onError: err => {
-      Alert.alert('Create Failed', (err as unknown as ApiError).message);
+      const msg =
+        (err as unknown as ApiError)?.message ??
+        (err as Error)?.message ??
+        'Could not create food listing.';
+      Alert.alert('Create Failed', msg);
     },
   });
 
-  const canSubmit = title.trim().length >= 3 && pickupAddress.trim().length >= 5;
+  const canSubmit =
+    title.trim().length >= 3 &&
+    pickupAddress.trim().length >= 5 &&
+    pickedImages.length >= 1;
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -250,11 +313,20 @@ export const CreateListingScreen: React.FC<Props> = ({navigation}) => {
         </View>
 
         <View style={[styles.card, shadows.card]}>
-          <Text style={styles.label}>Food Photos (up to 4)</Text>
+          <Text style={styles.label}>Live Food Photo (Required)</Text>
+          <Text style={styles.photoHint}>
+            Take a live camera photo of the actual food & packaging before
+            publishing (gallery uploads disabled).
+          </Text>
           <SecondaryButton
-            title="Select Photos"
+            title={
+              pickedImages.length > 0
+                ? `Capture Another Photo (${pickedImages.length}/4)`
+                : 'Take Live Food Photo'
+            }
             leftIcon={<Camera size={18} color={colors.primaryGreen} />}
-            onPress={handlePickImages}
+            onPress={handleCaptureLivePhoto}
+            disabled={pickedImages.length >= 4}
             style={styles.mtSm}
           />
           {pickedImages.length > 0 ? (
@@ -308,6 +380,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.xs,
   },
   label: {...typography.label, marginBottom: spacing.xs},
+  photoHint: {...typography.caption, marginBottom: spacing.xs},
   mt: {marginTop: spacing.md},
   mtSm: {marginTop: spacing.sm},
   chips: {flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm},

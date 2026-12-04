@@ -38,13 +38,14 @@ def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(bearer_
     if (
         not user.is_active
         or user.account_status in {
+            AccountStatus.PENDING,
             AccountStatus.SUSPENDED,
             AccountStatus.DEACTIVATED,
         }
     ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Account is not active",
+            detail="Account is not active. Please complete email activation if pending.",
         )
 
     return user

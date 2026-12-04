@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import delete
 
+from app.core.security import create_email_activation_token
 from app.db.session import SessionLocal
 from app.models.food_listing import FoodListing
 from app.models.food_reservation import FoodReservation
@@ -82,6 +83,15 @@ class TestMultiCapabilityAccounts(unittest.TestCase):
         self.assertEqual(st, 201, reg_a)
         self.user_ids.append(reg_a["id"])
         self.assertEqual(reg_a["capabilities"], ["CAN_RESERVE"])
+        self.assertEqual(reg_a["account_status"], "PENDING")
+
+        # Activate User A via verification link before logging in
+        tok_a = create_email_activation_token(reg_a["id"], email_a)
+        with urllib.request.urlopen(
+            f"{BASE_URL}/auth/verify-email?token={tok_a}",
+            timeout=10,
+        ) as verify_resp_a:
+            self.assertEqual(verify_resp_a.status, 200)
 
         st, login_a = api_request(
             "POST",
@@ -161,6 +171,15 @@ class TestMultiCapabilityAccounts(unittest.TestCase):
         self.assertEqual(st, 201, reg_b)
         self.user_ids.append(reg_b["id"])
         self.assertEqual(set(reg_b["capabilities"]), {"CAN_DONATE", "CAN_RESERVE"})
+        self.assertEqual(reg_b["account_status"], "PENDING")
+
+        # Activate User B via verification link before logging in
+        tok_b = create_email_activation_token(reg_b["id"], email_b)
+        with urllib.request.urlopen(
+            f"{BASE_URL}/auth/verify-email?token={tok_b}",
+            timeout=10,
+        ) as verify_resp_b:
+            self.assertEqual(verify_resp_b.status, 200)
 
         st, login_b = api_request(
             "POST",

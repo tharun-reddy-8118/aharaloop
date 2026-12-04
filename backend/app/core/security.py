@@ -33,9 +33,40 @@ def create_access_token(user_id:int)->str:
     )
 
 def decode_access_token(token:str)->dict:
-    return jwt.decode(
+    payload = jwt.decode(
         token,
         settings.JWT_SECRET_KEY,
         algorithms=[settings.JWT_ALGORITHM]
     )
+    if payload.get("purpose") is not None:
+        raise jwt.InvalidTokenError("Invalid access token purpose")
+    return payload
+
+
+def create_email_activation_token(user_id: int, email: str) -> str:
+    now = datetime.now(timezone.utc)
+    expire = now + timedelta(minutes=settings.EMAIL_ACTIVATION_EXPIRE_MINUTES)
+    payload = {
+        "sub": str(user_id),
+        "email": email,
+        "purpose": "email_activation",
+        "iat": now,
+        "exp": expire,
+    }
+    return jwt.encode(
+        payload,
+        settings.JWT_SECRET_KEY,
+        algorithm=settings.JWT_ALGORITHM,
+    )
+
+
+def decode_email_activation_token(token: str) -> dict:
+    payload = jwt.decode(
+        token,
+        settings.JWT_SECRET_KEY,
+        algorithms=[settings.JWT_ALGORITHM],
+    )
+    if payload.get("purpose") != "email_activation":
+        raise jwt.InvalidTokenError("Invalid email activation token")
+    return payload
     

@@ -21,6 +21,15 @@ export interface TokenResponse {
   user: UserProfile;
 }
 
+export interface VerifyEmailCodePayload {
+  email: string;
+  code: string;
+}
+
+export interface ResendVerificationPayload {
+  email: string;
+}
+
 export const authApi = {
   login: async (payload: LoginPayload): Promise<TokenResponse> => {
     const {data} = await apiClient.post<TokenResponse>('/auth/login', payload);
@@ -32,9 +41,26 @@ export const authApi = {
     return data;
   },
 
+  verifyCode: async (payload: VerifyEmailCodePayload): Promise<TokenResponse> => {
+    const {data} = await apiClient.post<TokenResponse>(
+      '/auth/verify-code',
+      payload,
+    );
+    return data;
+  },
+
+  resendVerification: async (
+    payload: ResendVerificationPayload,
+  ): Promise<{detail: string}> => {
+    const {data} = await apiClient.post<{detail: string}>(
+      '/auth/resend-verification',
+      payload,
+    );
+    return data;
+  },
+
   me: async (): Promise<UserProfile> => {
     const {data} = await apiClient.get<UserProfile>('/auth/me');
     return data;
   },
 };
-

@@ -28,7 +28,6 @@ import {authApi} from '../../../api/endpoints/auth.api';
 import {ApiError} from '../../../api/interceptors';
 import {AppHeader, AppInput, PrimaryButton} from '../../../components/common';
 import {AuthStackParamList} from '../../../navigation/AuthNavigator';
-import {useAuthStore} from '../../../store/authStore';
 import {colors, radius, shadows, spacing, typography} from '../../../theme/tokens';
 import {Capability} from '../../../types/models';
 
@@ -82,7 +81,6 @@ const CAPABILITY_OPTIONS: Array<{
 ];
 
 export const RegisterScreen: React.FC<Props> = ({navigation}) => {
-  const setSession = useAuthStore(s => s.setSession);
   const [selectedCaps, setSelectedCaps] = useState<Capability[]>([
     'CAN_RESERVE',
     'CAN_DONATE',
@@ -136,11 +134,9 @@ export const RegisterScreen: React.FC<Props> = ({navigation}) => {
         password: values.password,
         capabilities: selectedCaps,
       });
-      const loginRes = await authApi.login({
-        email_or_phone: values.email,
-        password: values.password,
+      navigation.replace('ActivateAccount', {
+        email: values.email.trim().toLowerCase(),
       });
-      await setSession(loginRes.access_token, loginRes.user);
     } catch (err) {
       const e = err as ApiError;
       setApiError(e.message);

@@ -9,3 +9,4 @@ pydantic[email]
 PyJWT[crypto]
 pwdlib[argon2]
 python-dotenv
+httpx

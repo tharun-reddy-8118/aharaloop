@@ -131,6 +131,16 @@ class User(Base):
         nullable=True,
     )
 
+    email_verification_code_hash: Mapped[str | None] = mapped_column(
+        String(255),
+        nullable=True,
+    )
+
+    email_verification_expires_at: Mapped[DateTime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
     # Login tracking
     last_login_at: Mapped[DateTime | None] = mapped_column(
         DateTime(timezone=True),
