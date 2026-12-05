@@ -191,3 +191,12 @@ class TestEmailActivationAndCloudinaryStorage(unittest.TestCase):
             storage_mod.delete_stored_file(key)
             mock_destroy.assert_called_once()
 
+    def test_persistent_access_token_without_expiry_when_zero(self) -> None:
+        from app.core.security import create_access_token, decode_access_token
+
+        with patch.object(settings, "ACCESS_TOKEN_EXPIRE_MINUTES", 0):
+            token = create_access_token(42)
+            payload = decode_access_token(token)
+            self.assertEqual(payload["sub"], "42")
+            self.assertNotIn("exp", payload)
+

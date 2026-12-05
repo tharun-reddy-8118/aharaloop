@@ -1,6 +1,7 @@
 import {useEffect} from 'react';
 
 import {authApi} from '../../../api/endpoints/auth.api';
+import {ApiError} from '../../../api/interceptors';
 import {useAuthStore} from '../../../store/authStore';
 
 export function useAuthBootstrap() {
@@ -27,8 +28,9 @@ export function useAuthBootstrap() {
           return;
         }
         setUser(profile);
-      } catch {
-        if (mounted) {
+      } catch (err) {
+        const apiErr = err as Partial<ApiError> | undefined;
+        if (mounted && (apiErr?.status === 401 || apiErr?.status === 403)) {
           await clearSession();
         }
       } finally {
