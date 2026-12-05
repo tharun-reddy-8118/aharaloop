@@ -9,6 +9,7 @@ from app.models.user import User, UserRole
 from app.models.food_listing import FoodListing,FoodListingStatus
 from app.schemas.food_listing import FoodListingUpdate, FoodListingCreate
 from app.repositories import food_listing_repository
+from app.services import expiry_service
 
 
 # --------------------------------------------------
@@ -129,6 +130,7 @@ def get_food_listing(db:Session,listing_id:int)->dict:
 def get_my_food_listings(db: Session,current_user: User,skip: int = 0,limit: int = 20) -> list[dict]:
 
     validate_donor(current_user)
+    expiry_service.sweep_if_stale(db)
 
     listings = food_listing_repository.get_donor_listings(
         db=db,
@@ -142,6 +144,7 @@ def get_my_food_listings(db: Session,current_user: User,skip: int = 0,limit: int
     )
 
 def browse_food_listings(db: Session,skip: int = 0,limit: int = 20 ) -> list[dict]:
+    expiry_service.sweep_if_stale(db)
 
     listings = food_listing_repository.get_available_listings(
         db=db,

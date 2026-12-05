@@ -1,6 +1,5 @@
 import React, {useState} from 'react';
 import {
-  Alert,
   Modal,
   Pressable,
   RefreshControl,
@@ -29,6 +28,7 @@ import {
   LoadingSkeleton,
   PrimaryButton,
   SecondaryButton,
+  useFeedbackDialog,
 } from '../../../components/common';
 import {AppStackParamList} from '../../../navigation/AppNavigator';
 import {colors, radius, shadows, spacing, typography} from '../../../theme/tokens';
@@ -38,6 +38,7 @@ type Nav = NativeStackNavigationProp<AppStackParamList>;
 export const DonateScreen: React.FC = () => {
   const navigation = useNavigation<Nav>();
   const queryClient = useQueryClient();
+  const {showDialog} = useFeedbackDialog();
   const [tab, setTab] = useState<'reservations' | 'listings'>('reservations');
   const [rejectTargetId, setRejectTargetId] = useState<number | null>(null);
   const [rejectReason, setRejectReason] = useState('');
@@ -56,9 +57,22 @@ export const DonateScreen: React.FC = () => {
     mutationFn: (id: number) => reservationsApi.confirm(id),
     onSuccess: () => {
       queryClient.invalidateQueries({queryKey: ['donor-reservations']});
-      Alert.alert('Confirmed', 'Reservation has been confirmed.');
+      showDialog({
+        tone: 'success',
+        badgeLabel: 'Pickup Approved',
+        title: 'Reservation Confirmed!',
+        message:
+          'The recipient can now proceed for pickup. Tap "Initiate Handover" when ready.',
+        confirmLabel: 'Done',
+      });
     },
-    onError: err => Alert.alert('Error', (err as unknown as ApiError).message),
+    onError: err =>
+      showDialog({
+        tone: 'danger',
+        title: 'Confirmation Failed',
+        message: (err as unknown as ApiError).message,
+        confirmLabel: 'OK',
+      }),
   });
 
   const rejectMutation = useMutation({
@@ -69,9 +83,21 @@ export const DonateScreen: React.FC = () => {
       setRejectReason('');
       queryClient.invalidateQueries({queryKey: ['donor-reservations']});
       queryClient.invalidateQueries({queryKey: ['my-listings']});
-      Alert.alert('Rejected', 'Reservation rejected and quantity released.');
+      showDialog({
+        tone: 'info',
+        badgeLabel: 'Request Updated',
+        title: 'Reservation Released',
+        message: 'Reservation declined and food quantity is back on the feed.',
+        confirmLabel: 'OK',
+      });
     },
-    onError: err => Alert.alert('Error', (err as unknown as ApiError).message),
+    onError: err =>
+      showDialog({
+        tone: 'danger',
+        title: 'Action Failed',
+        message: (err as unknown as ApiError).message,
+        confirmLabel: 'OK',
+      }),
   });
 
   const initiateHandoverMutation = useMutation({
@@ -79,18 +105,46 @@ export const DonateScreen: React.FC = () => {
       handoversApi.initiate({reservation_id: reservationId, handover_type: 'DIRECT'}),
     onSuccess: () => {
       queryClient.invalidateQueries({queryKey: ['my-handovers']});
-      Alert.alert('Handover Initiated', 'Check the Activity tab to verify & complete.');
+      showDialog({
+        tone: 'success',
+        badgeLabel: 'Handover Created',
+        title: 'Handover Initiated!',
+        message:
+          'Verify and complete this collection in your Activity tab when handing over the food.',
+        confirmLabel: 'Open Activity',
+        onConfirm: () => navigation.navigate('Activity' as never),
+        secondaryLabel: 'Stay Here',
+      });
     },
-    onError: err => Alert.alert('Error', (err as unknown as ApiError).message),
+    onError: err =>
+      showDialog({
+        tone: 'danger',
+        title: 'Handover Failed',
+        message: (err as unknown as ApiError).message,
+        confirmLabel: 'OK',
+      }),
   });
 
   const cancelListingMutation = useMutation({
     mutationFn: (listingId: number) => listingsApi.cancel(listingId),
     onSuccess: () => {
       queryClient.invalidateQueries({queryKey: ['my-listings']});
-      Alert.alert('Cancelled', 'Food listing has been cancelled.');
+      queryClient.invalidateQueries({queryKey: ['home-nearby']});
+      showDialog({
+        tone: 'info',
+        badgeLabel: 'Listing Closed',
+        title: 'Food Share Cancelled',
+        message: 'Your surplus listing has been removed from public discovery.',
+        confirmLabel: 'OK',
+      });
     },
-    onError: err => Alert.alert('Error', (err as unknown as ApiError).message),
+    onError: err =>
+      showDialog({
+        tone: 'danger',
+        title: 'Cancel Failed',
+        message: (err as unknown as ApiError).message,
+        confirmLabel: 'OK',
+      }),
   });
 
   const listings = myListingsQuery.data ?? [];

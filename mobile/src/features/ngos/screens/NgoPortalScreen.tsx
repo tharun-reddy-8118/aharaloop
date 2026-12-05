@@ -1,12 +1,12 @@
-import React, {useState} from 'react';
-import {Alert, ScrollView, StyleSheet, Text, View} from 'react-native';
-import {SafeAreaView} from 'react-native-safe-area-context';
-import {NativeStackScreenProps} from '@react-navigation/native-stack';
-import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
+import React, { useState } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import {donationsApi} from '../../../api/endpoints/donations.api';
-import {ngosApi} from '../../../api/endpoints/ngos.api';
-import {ApiError} from '../../../api/interceptors';
+import { donationsApi } from '../../../api/endpoints/donations.api';
+import { ngosApi } from '../../../api/endpoints/ngos.api';
+import { ApiError } from '../../../api/interceptors';
 import {
   AppHeader,
   AppInput,
@@ -15,16 +15,18 @@ import {
   PrimaryButton,
   SecondaryButton,
   StatusBadge,
+  useFeedbackDialog,
 } from '../../../components/common';
-import {useCurrentLocation} from '../../../hooks/useCurrentLocation';
-import {AppStackParamList} from '../../../navigation/AppNavigator';
-import {colors, radius, shadows, spacing, typography} from '../../../theme/tokens';
+import { useCurrentLocation } from '../../../hooks/useCurrentLocation';
+import { AppStackParamList } from '../../../navigation/AppNavigator';
+import { colors, radius, shadows, spacing, typography } from '../../../theme/tokens';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'NgoPortal'>;
 
-export const NgoPortalScreen: React.FC<Props> = ({navigation}) => {
+export const NgoPortalScreen: React.FC<Props> = ({ navigation }) => {
   const queryClient = useQueryClient();
-  const {coords} = useCurrentLocation();
+  const { showDialog } = useFeedbackDialog();
+  const { coords } = useCurrentLocation();
   const [showRegister, setShowRegister] = useState(false);
   const [name, setName] = useState('');
   const [regNo, setRegNo] = useState('');
@@ -65,10 +67,22 @@ export const NgoPortalScreen: React.FC<Props> = ({navigation}) => {
       }),
     onSuccess: () => {
       setShowRegister(false);
-      queryClient.invalidateQueries({queryKey: ['my-ngos']});
-      Alert.alert('NGO Registered', 'Your NGO is pending administrator verification.');
+      queryClient.invalidateQueries({ queryKey: ['my-ngos'] });
+      showDialog({
+        tone: 'success',
+        badgeLabel: 'NGO Submitted',
+        title: 'NGO Registered!',
+        message: 'Your NGO application is pending administrator verification.',
+        confirmLabel: 'Done',
+      });
     },
-    onError: err => Alert.alert('Error', (err as unknown as ApiError).message),
+    onError: err =>
+      showDialog({
+        tone: 'danger',
+        title: 'Registration Failed',
+        message: (err as unknown as ApiError).message,
+        confirmLabel: 'OK',
+      }),
   });
 
   const myNgos = myNgosQuery.data ?? [];
@@ -159,9 +173,9 @@ export const NgoPortalScreen: React.FC<Props> = ({navigation}) => {
 };
 
 const styles = StyleSheet.create({
-  safe: {flex: 1, backgroundColor: colors.background},
-  content: {padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxl},
-  sectionTitle: {...typography.h3, marginTop: spacing.sm},
+  safe: { flex: 1, backgroundColor: colors.background },
+  content: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxl },
+  sectionTitle: { ...typography.h3, marginTop: spacing.sm },
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
@@ -175,7 +189,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: spacing.xs,
   },
-  cardTitle: {...typography.bodyMedium, flex: 1},
-  meta: {...typography.caption},
+  cardTitle: { ...typography.bodyMedium, flex: 1 },
+  meta: { ...typography.caption },
 });
 

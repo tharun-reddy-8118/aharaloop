@@ -2,6 +2,7 @@ from sqlalchemy.orm import Session
 
 from app.models.food_listing import DistributionMode, FoodCategory
 from app.repositories import food_discovery_repository as discovery_repo
+from app.services import expiry_service
 
 
 def find_nearby_food(
@@ -15,6 +16,7 @@ def find_nearby_food(
     page: int = 1,
     page_size: int = 20,
 ) -> dict:
+    expiry_service.sweep_if_stale(db)
     items, total = discovery_repo.search_nearby_listings(
         db=db,
         latitude=latitude,

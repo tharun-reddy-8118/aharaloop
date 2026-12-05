@@ -200,3 +200,21 @@ class TestEmailActivationAndCloudinaryStorage(unittest.TestCase):
             self.assertEqual(payload["sub"], "42")
             self.assertNotIn("exp", payload)
 
+    def test_serverless_sweep_throttling(self) -> None:
+        from app.services import expiry_service
+
+        mock_db = MagicMock()
+        with (
+            patch.object(expiry_service, "_last_sweep_monotonic", None),
+            patch.object(
+                expiry_service.expiry_repo,
+                "expire_stale_listings_and_reservations",
+                return_value={"expired_listings": 1, "expired_reservations": 0},
+            ) as mock_sweep,
+        ):
+            first = expiry_service.sweep_if_stale(mock_db, min_interval_seconds=60.0)
+            second = expiry_service.sweep_if_stale(mock_db, min_interval_seconds=60.0)
+            self.assertEqual(first, {"expired_listings": 1, "expired_reservations": 0})
+            self.assertIsNone(second)
+            mock_sweep.assert_called_once_with(mock_db)
+

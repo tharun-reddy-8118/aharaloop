@@ -1,4 +1,6 @@
-import {Alert, Linking, Platform} from 'react-native';
+import {Linking, Platform} from 'react-native';
+
+import {showFeedbackDialog} from '../components/common/FeedbackDialog';
 
 export async function openDirectionsInMaps(
   latitude: number,
@@ -19,11 +21,12 @@ export async function openDirectionsInMaps(
     try {
       await Linking.openURL(webFallbackUrl);
     } catch {
-      Alert.alert(
-        'Maps Unavailable',
-        'Could not open a maps application on this device.',
-      );
+      showFeedbackDialog({
+        tone: 'danger',
+        title: 'Maps Unavailable',
+        message: 'Could not open a maps application on this device.',
+        confirmLabel: 'OK',
+      });
     }
   }
 }
-

@@ -1,28 +1,45 @@
-import {useEffect} from 'react';
+import { useEffect } from 'react';
 
-import {authApi} from '../../../api/endpoints/auth.api';
-import {ApiError} from '../../../api/interceptors';
-import {useAuthStore} from '../../../store/authStore';
+import { authApi } from '../../../api/endpoints/auth.api';
+import { ApiError } from '../../../api/interceptors';
+import { useAuthStore } from '../../../store/authStore';
+import {getCachedUser} from '../../../utils/secureStorage';
 
 export function useAuthBootstrap() {
-  const {restoreToken, setUser, clearSession, setBootstrapping} = useAuthStore();
+  const { restoreToken, setUser, clearSession, setBootstrapping } = useAuthStore();
 
   useEffect(() => {
     let mounted = true;
 
     const bootstrap = async () => {
       try {
-        const token = await restoreToken();
+        const [token, cachedUser] = await Promise.all([
+          restoreToken(),
+          getCachedUser(),
+        ]);
         if (!token) {
           return;
         }
+
+        // Open the app right away from cached profile when available (works offline too),
+        // then sync /auth/me silently to enforce live status updates.
+        if (
+          cachedUser &&
+          cachedUser.account_status === 'ACTIVE' &&
+          mounted
+        ) {
+          setUser(cachedUser);
+          setBootstrapping(false);
+        }
+
         const profile = await authApi.me();
         if (!mounted) {
           return;
         }
         if (
           profile.account_status === 'SUSPENDED' ||
-          profile.account_status === 'DEACTIVATED'
+          profile.account_status === 'DEACTIVATED' ||
+          profile.account_status === 'PENDING'
         ) {
           await clearSession();
           return;
@@ -47,4 +64,3 @@ export function useAuthBootstrap() {
     };
   }, [clearSession, restoreToken, setBootstrapping, setUser]);
 }
-

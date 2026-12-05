@@ -6,8 +6,10 @@ import {HandoverCard} from '../src/components/cards/HandoverCard';
 import {ReservationCard} from '../src/components/cards/ReservationCard';
 import {
   BannerCarousel,
+  FeedbackProvider,
   PrimaryButton,
   StatusBadge,
+  useFeedbackDialog,
 } from '../src/components/common';
 import {
   DonorFoodReservation,
@@ -151,5 +153,40 @@ describe('AharaLoop UI components', () => {
       />,
     );
     expect(getByText('Share Surplus')).toBeTruthy();
+  });
+
+  it('renders custom FeedbackDialog confirmation and triggers confirm callback', async () => {
+    const onDone = jest.fn();
+    const Trigger: React.FC = () => {
+      const {showDialog} = useFeedbackDialog();
+      return (
+        <PrimaryButton
+          title="Open Custom Confirmation"
+          onPress={() =>
+            showDialog({
+              tone: 'success',
+              badgeLabel: 'Reservation Requested',
+              title: 'Pickup Claim Submitted!',
+              message: 'Track pickup handover in Activity.',
+              confirmLabel: 'View My Pickups',
+              onConfirm: onDone,
+            })
+          }
+        />
+      );
+    };
+
+    const {getByText, queryByText} = await render(
+      <FeedbackProvider>
+        <Trigger />
+      </FeedbackProvider>,
+    );
+
+    await fireEvent.press(getByText('Open Custom Confirmation'));
+    expect(getByText('Reservation Requested')).toBeTruthy();
+    expect(getByText('Pickup Claim Submitted!')).toBeTruthy();
+    await fireEvent.press(getByText('View My Pickups'));
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(queryByText('Pickup Claim Submitted!')).toBeNull();
   });
 });

@@ -1,6 +1,5 @@
 import React, {useCallback, useMemo, useState} from 'react';
 import {
-  Alert,
   FlatList,
   ListRenderItem,
   Modal,
@@ -45,6 +44,7 @@ import {
   LoadingSkeleton,
   PrimaryButton,
   SecondaryButton,
+  useFeedbackDialog,
 } from '../../../components/common';
 import {AppStackParamList} from '../../../navigation/AppNavigator';
 import {MainTabParamList} from '../../../navigation/MainTabNavigator';
@@ -80,6 +80,7 @@ const RATING_LABELS: Record<number, string> = {
 export const ActivityScreen: React.FC = () => {
   const navigation = useNavigation<Nav>();
   const queryClient = useQueryClient();
+  const {showDialog} = useFeedbackDialog();
 
   const [tab, setTab] = useState<ActivityTab>('reservations');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
@@ -141,9 +142,21 @@ export const ActivityScreen: React.FC = () => {
       queryClient.invalidateQueries({queryKey: ['my-reservations']});
       queryClient.invalidateQueries({queryKey: ['home-nearby']});
       queryClient.invalidateQueries({queryKey: ['nearby-listings']});
-      Alert.alert('Updated', 'Your reservation has been released for others.');
+      showDialog({
+        tone: 'info',
+        badgeLabel: 'Reservation Released',
+        title: 'Pickup Cancelled',
+        message: 'Your claimed portions have been released for neighbours.',
+        confirmLabel: 'OK',
+      });
     },
-    onError: err => Alert.alert('Error', (err as unknown as ApiError).message),
+    onError: err =>
+      showDialog({
+        tone: 'danger',
+        title: 'Cancel Failed',
+        message: (err as unknown as ApiError).message,
+        confirmLabel: 'OK',
+      }),
     onSettled: () => setPendingActionId(null),
   });
 
@@ -154,9 +167,22 @@ export const ActivityScreen: React.FC = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({queryKey: ['my-handovers']});
-      Alert.alert('Verified', 'Handover verified and collection in progress.');
+      showDialog({
+        tone: 'success',
+        badgeLabel: 'Verified',
+        title: 'Handover Verified!',
+        message:
+          'Collection is now in progress. Tap "Complete" once the food is picked up.',
+        confirmLabel: 'Done',
+      });
     },
-    onError: err => Alert.alert('Error', (err as unknown as ApiError).message),
+    onError: err =>
+      showDialog({
+        tone: 'danger',
+        title: 'Verification Failed',
+        message: (err as unknown as ApiError).message,
+        confirmLabel: 'OK',
+      }),
     onSettled: () => setPendingActionId(null),
   });
 
@@ -165,12 +191,27 @@ export const ActivityScreen: React.FC = () => {
       setPendingActionId(id);
       return handoversApi.complete(id);
     },
-    onSuccess: () => {
+    onSuccess: (_data, handoverId) => {
       queryClient.invalidateQueries({queryKey: ['my-handovers']});
       queryClient.invalidateQueries({queryKey: ['my-reservations']});
-      Alert.alert('Completed', 'Community collection recorded. Thank you!');
+      showDialog({
+        tone: 'success',
+        badgeLabel: 'Food Rescue Complete',
+        title: 'Handover Completed!',
+        message:
+          'Thank you for preventing food waste in your community today.',
+        confirmLabel: 'Leave Appreciation',
+        onConfirm: () => setRatingHandoverId(handoverId),
+        secondaryLabel: 'Done',
+      });
     },
-    onError: err => Alert.alert('Error', (err as unknown as ApiError).message),
+    onError: err =>
+      showDialog({
+        tone: 'danger',
+        title: 'Completion Failed',
+        message: (err as unknown as ApiError).message,
+        confirmLabel: 'OK',
+      }),
     onSettled: () => setPendingActionId(null),
   });
 
@@ -181,9 +222,21 @@ export const ActivityScreen: React.FC = () => {
       setRatingHandoverId(null);
       setRatingStars(5);
       setComments('');
-      Alert.alert('Thank You', 'Your community feedback has been recorded.');
+      showDialog({
+        tone: 'success',
+        badgeLabel: 'Community Feedback',
+        title: 'Thank You!',
+        message: 'Your community feedback and rating have been recorded.',
+        confirmLabel: 'Done',
+      });
     },
-    onError: err => Alert.alert('Error', (err as unknown as ApiError).message),
+    onError: err =>
+      showDialog({
+        tone: 'danger',
+        title: 'Feedback Failed',
+        message: (err as unknown as ApiError).message,
+        confirmLabel: 'OK',
+      }),
   });
 
   const activePickupCount = useMemo(

@@ -5,6 +5,7 @@ export * from './CommunityMap';
 export * from './ConfirmationModal';
 export * from './EmptyState';
 export * from './ErrorState';
+export * from './FeedbackDialog';
 export * from './LoadingSkeleton';
 export * from './PrimaryButton';
 export * from './SecondaryButton';

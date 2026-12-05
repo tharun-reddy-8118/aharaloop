@@ -14,6 +14,7 @@ const HYDERABAD_DEFAULT: Coordinates = {
 
 export function useCurrentLocation() {
   const [coords, setCoords] = useState<Coordinates>(HYDERABAD_DEFAULT);
+  const [hasGpsFix, setHasGpsFix] = useState(false);
   const [permissionDenied, setPermissionDenied] = useState(false);
   const [loading, setLoading] = useState(false);
 
@@ -26,7 +27,7 @@ export function useCurrentLocation() {
           {
             title: 'AharaLoop Location Permission',
             message:
-              'Allow location access to discover surplus food near you.',
+              'Allow location access to discover and share surplus food near you.',
             buttonPositive: 'Allow',
             buttonNegative: 'Not Now',
           },
@@ -45,12 +46,27 @@ export function useCurrentLocation() {
             latitude: position.coords.latitude,
             longitude: position.coords.longitude,
           });
+          setHasGpsFix(true);
           setLoading(false);
         },
         () => {
-          setLoading(false);
+          // Fallback to network/coarse location indoors if high accuracy times out
+          Geolocation.getCurrentPosition(
+            fallbackPos => {
+              setCoords({
+                latitude: fallbackPos.coords.latitude,
+                longitude: fallbackPos.coords.longitude,
+              });
+              setHasGpsFix(true);
+              setLoading(false);
+            },
+            () => {
+              setLoading(false);
+            },
+            {enableHighAccuracy: false, timeout: 8000, maximumAge: 60000},
+          );
         },
-        {enableHighAccuracy: false, timeout: 8000, maximumAge: 60000},
+        {enableHighAccuracy: true, timeout: 8000, maximumAge: 30000},
       );
     } catch {
       setLoading(false);
@@ -63,9 +79,9 @@ export function useCurrentLocation() {
 
   return {
     coords,
+    hasGpsFix,
     permissionDenied,
     loading,
     refreshLocation: fetchLocation,
   };
 }
-

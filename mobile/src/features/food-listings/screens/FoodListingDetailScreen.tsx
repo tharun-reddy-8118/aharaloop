@@ -1,6 +1,5 @@
 import React, {useState} from 'react';
 import {
-  Alert,
   Image,
   Pressable,
   ScrollView,
@@ -32,6 +31,7 @@ import {
   PrimaryButton,
   SecondaryButton,
   StatusBadge,
+  useFeedbackDialog,
 } from '../../../components/common';
 import {ENV, resolveMediaUrl} from '../../../config/env';
 import {AppStackParamList} from '../../../navigation/AppNavigator';
@@ -44,6 +44,7 @@ type Props = NativeStackScreenProps<AppStackParamList, 'FoodListingDetail'>;
 export const FoodListingDetailScreen: React.FC<Props> = ({route, navigation}) => {
   const {listingId} = route.params;
   const queryClient = useQueryClient();
+  const {showDialog} = useFeedbackDialog();
   const currentUser = useAuthStore(s => s.user);
   const [quantity, setQuantity] = useState('1');
   const [message, setMessage] = useState('');
@@ -67,19 +68,32 @@ export const FoodListingDetailScreen: React.FC<Props> = ({route, navigation}) =>
         quantity: Number(quantity) || 1,
         recipient_message: message.trim() || undefined,
       }),
-    onSuccess: () => {
+    onSuccess: createdRes => {
       queryClient.invalidateQueries({queryKey: ['nearby-listings']});
       queryClient.invalidateQueries({queryKey: ['my-reservations']});
       queryClient.invalidateQueries({queryKey: ['listing', listingId]});
-      Alert.alert(
-        'Reservation Submitted',
-        'Your reservation is pending donor confirmation.',
-        [{text: 'OK', onPress: () => navigation.goBack()}],
-      );
+      showDialog({
+        tone: 'success',
+        badgeLabel: 'Reservation Requested',
+        title: 'Pickup Claim Submitted!',
+        message: `Reserved ${createdRes.quantity} ${
+          listing?.quantity_unit ?? 'servings'
+        }. Once the donor confirms, track pickup handover in Activity.`,
+        confirmLabel: 'View My Pickups',
+        onConfirm: () =>
+          navigation.navigate('MainTabs', {screen: 'Activity'}),
+        secondaryLabel: 'Back to Feed',
+        onSecondary: () => navigation.goBack(),
+      });
     },
     onError: err => {
       const e = err as unknown as ApiError;
-      Alert.alert('Reservation Failed', e.message);
+      showDialog({
+        tone: 'danger',
+        title: 'Reservation Failed',
+        message: e.message,
+        confirmLabel: 'OK',
+      });
     },
   });
 
@@ -93,11 +107,22 @@ export const FoodListingDetailScreen: React.FC<Props> = ({route, navigation}) =>
     onSuccess: () => {
       setShowReport(false);
       setReportText('');
-      Alert.alert('Report Submitted', 'Thank you. Our safety team will review it.');
+      showDialog({
+        tone: 'info',
+        badgeLabel: 'Report Recorded',
+        title: 'Thank You for Reporting',
+        message: 'Our community safety team will review this food report.',
+        confirmLabel: 'Done',
+      });
     },
     onError: err => {
       const e = err as unknown as ApiError;
-      Alert.alert('Report Failed', e.message);
+      showDialog({
+        tone: 'danger',
+        title: 'Report Failed',
+        message: e.message,
+        confirmLabel: 'OK',
+      });
     },
   });
 

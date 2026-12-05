@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {Alert, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
@@ -16,6 +16,7 @@ import {
   PrimaryButton,
   SecondaryButton,
   StatusBadge,
+  useFeedbackDialog,
 } from '../../../components/common';
 import {useCurrentLocation} from '../../../hooks/useCurrentLocation';
 import {AppStackParamList} from '../../../navigation/AppNavigator';
@@ -31,6 +32,7 @@ const AVAILABILITIES: Array<'AVAILABLE' | 'BUSY' | 'UNAVAILABLE'> = [
 
 export const VolunteerPortalScreen: React.FC<Props> = ({navigation}) => {
   const queryClient = useQueryClient();
+  const {showDialog} = useFeedbackDialog();
   const {coords} = useCurrentLocation();
   const [bio, setBio] = useState('');
 
@@ -62,9 +64,22 @@ export const VolunteerPortalScreen: React.FC<Props> = ({navigation}) => {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({queryKey: ['volunteer-me']});
-      Alert.alert('Registered', 'Volunteer profile created!');
+      showDialog({
+        tone: 'success',
+        badgeLabel: 'Volunteer Ready',
+        title: 'Volunteer Profile Created!',
+        message:
+          'You can now join local NGO teams and assist community deliveries.',
+        confirmLabel: 'Done',
+      });
     },
-    onError: err => Alert.alert('Error', (err as unknown as ApiError).message),
+    onError: err =>
+      showDialog({
+        tone: 'danger',
+        title: 'Registration Failed',
+        message: (err as unknown as ApiError).message,
+        confirmLabel: 'OK',
+      }),
   });
 
   const updateAvailabilityMutation = useMutation({
@@ -90,7 +105,13 @@ export const VolunteerPortalScreen: React.FC<Props> = ({navigation}) => {
     mutationFn: (id: number) => distributionsApi.complete(id),
     onSuccess: () => {
       queryClient.invalidateQueries({queryKey: ['my-distributions']});
-      Alert.alert('Delivered', 'Distribution marked as delivered!');
+      showDialog({
+        tone: 'success',
+        badgeLabel: 'Delivery Recorded',
+        title: 'Distribution Delivered!',
+        message: 'Thank you for completing this community food delivery.',
+        confirmLabel: 'Done',
+      });
     },
   });
 

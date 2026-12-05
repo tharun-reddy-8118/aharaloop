@@ -3,8 +3,10 @@ import {create} from 'zustand';
 import {Capability, UserProfile, UserRole} from '../types/models';
 import {
   clearAccessToken,
+  clearCachedUser,
   getAccessToken,
   saveAccessToken,
+  saveCachedUser,
 } from '../utils/secureStorage';
 
 const ROLE_TO_CAPABILITIES: Record<UserRole, Capability[]> = {
@@ -51,6 +53,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   setSession: async (token, user) => {
     await saveAccessToken(token);
+    await saveCachedUser(user);
     set({
       token,
       user,
@@ -59,12 +62,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     });
   },
 
-  setUser: user =>
+  setUser: user => {
+    void saveCachedUser(user);
     set({
       user,
       capabilities: resolveCapabilities(user),
       isAuthenticated: true,
-    }),
+    });
+  },
 
   setBootstrapping: value => set({isBootstrapping: value}),
 
@@ -76,6 +81,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   clearSession: async () => {
     await clearAccessToken();
+    await clearCachedUser();
     set({
       token: null,
       user: null,

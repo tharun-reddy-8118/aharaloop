@@ -1,6 +1,5 @@
 import React, {useState} from 'react';
 import {
-  Alert,
   Image,
   PermissionsAndroid,
   Platform,
@@ -15,7 +14,7 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {useMutation, useQueryClient} from '@tanstack/react-query';
 import {launchCamera} from 'react-native-image-picker';
-import {Camera, X} from 'lucide-react-native';
+import {Camera, MapPin, RefreshCw, X} from 'lucide-react-native';
 
 import {listingsApi} from '../../../api/endpoints/listings.api';
 import {ApiError} from '../../../api/interceptors';
@@ -24,6 +23,7 @@ import {
   AppInput,
   PrimaryButton,
   SecondaryButton,
+  useFeedbackDialog,
 } from '../../../components/common';
 import {useCurrentLocation} from '../../../hooks/useCurrentLocation';
 import {AppStackParamList} from '../../../navigation/AppNavigator';
@@ -51,7 +51,9 @@ const STORAGES: StorageType[] = ['AMBIENT', 'REFRIGERATED', 'FROZEN'];
 
 export const CreateListingScreen: React.FC<Props> = ({navigation}) => {
   const queryClient = useQueryClient();
-  const {coords} = useCurrentLocation();
+  const {showDialog} = useFeedbackDialog();
+  const {coords, hasGpsFix, loading: gpsLoading, refreshLocation} =
+    useCurrentLocation();
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -86,16 +88,24 @@ export const CreateListingScreen: React.FC<Props> = ({navigation}) => {
 
   const handleCaptureLivePhoto = async () => {
     if (pickedImages.length >= 4) {
-      Alert.alert('Photo Limit', 'You can attach up to 4 live food photos.');
+      showDialog({
+        tone: 'warning',
+        title: 'Photo Limit Reached',
+        message: 'You can attach up to 4 live food photos per listing.',
+        confirmLabel: 'OK',
+      });
       return;
     }
 
     const allowed = await requestCameraPermission();
     if (!allowed) {
-      Alert.alert(
-        'Camera Permission Needed',
-        'Please allow camera access in settings to verify real food photos.',
-      );
+      showDialog({
+        tone: 'warning',
+        title: 'Camera Permission Needed',
+        message:
+          'Please allow camera access in device settings to capture real food photos.',
+        confirmLabel: 'OK',
+      });
       return;
     }
 
@@ -112,10 +122,14 @@ export const CreateListingScreen: React.FC<Props> = ({navigation}) => {
       return;
     }
     if (result.errorCode || result.errorMessage) {
-      Alert.alert(
-        'Camera Unavailable',
-        result.errorMessage ?? 'Could not capture a live photo from your camera.',
-      );
+      showDialog({
+        tone: 'danger',
+        title: 'Camera Unavailable',
+        message:
+          result.errorMessage ??
+          'Could not capture a live photo from your camera.',
+        confirmLabel: 'OK',
+      });
       return;
     }
 
@@ -175,19 +189,30 @@ export const CreateListingScreen: React.FC<Props> = ({navigation}) => {
       }
       return created;
     },
-    onSuccess: () => {
+    onSuccess: created => {
       queryClient.invalidateQueries({queryKey: ['my-listings']});
+      queryClient.invalidateQueries({queryKey: ['home-nearby']});
       queryClient.invalidateQueries({queryKey: ['nearby-listings']});
-      Alert.alert('Published', 'Your surplus food listing is now live!', [
-        {text: 'OK', onPress: () => navigation.goBack()},
-      ]);
+      showDialog({
+        tone: 'success',
+        badgeLabel: 'Live Camera Share',
+        title: 'Surplus Food Published!',
+        message: `"${created.title}" is now visible to nearby neighbours and community volunteers.`,
+        confirmLabel: 'Done',
+        onConfirm: () => navigation.goBack(),
+      });
     },
     onError: err => {
       const msg =
         (err as unknown as ApiError)?.message ??
         (err as Error)?.message ??
         'Could not create food listing.';
-      Alert.alert('Create Failed', msg);
+      showDialog({
+        tone: 'danger',
+        title: 'Publish Failed',
+        message: msg,
+        confirmLabel: 'OK',
+      });
     },
   });
 
@@ -236,6 +261,29 @@ export const CreateListingScreen: React.FC<Props> = ({navigation}) => {
             value={pickupAddress}
             onChangeText={setPickupAddress}
           />
+          <View style={styles.gpsBox}>
+            <View style={styles.gpsLeft}>
+              <MapPin
+                size={15}
+                color={hasGpsFix ? colors.primaryGreen : colors.warningText}
+              />
+              <Text style={styles.gpsText}>
+                {hasGpsFix
+                  ? `GPS Locked · ${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`
+                  : `Default Pin · ${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`}
+              </Text>
+            </View>
+            <Pressable
+              onPress={() => refreshLocation()}
+              disabled={gpsLoading}
+              style={styles.gpsRefreshPill}
+              accessibilityRole="button">
+              <RefreshCw size={13} color={colors.primaryGreen} />
+              <Text style={styles.gpsRefreshText}>
+                {gpsLoading ? 'Locating...' : 'Refresh GPS'}
+              </Text>
+            </Pressable>
+          </View>
           <AppInput
             label="Available For (hours)"
             keyboardType="number-pad"
@@ -380,6 +428,36 @@ const styles = StyleSheet.create({
     marginTop: spacing.xs,
   },
   label: {...typography.label, marginBottom: spacing.xs},
+  gpsBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: colors.background,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    marginBottom: spacing.md,
+    gap: spacing.sm,
+  },
+  gpsLeft: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.xs + 2},
+  gpsText: {...typography.caption, fontSize: 12, color: colors.textSecondary},
+  gpsRefreshPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.lightGreen,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: 6,
+    borderRadius: radius.full,
+  },
+  gpsRefreshText: {
+    ...typography.caption,
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.primaryGreen,
+  },
   photoHint: {...typography.caption, marginBottom: spacing.xs},
   mt: {marginTop: spacing.md},
   mtSm: {marginTop: spacing.sm},

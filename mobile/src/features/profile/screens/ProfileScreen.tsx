@@ -1,6 +1,5 @@
-import React, {useState} from 'react';
+import React, {useMemo, useState} from 'react';
 import {
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,26 +10,35 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useNavigation} from '@react-navigation/native';
 import {NativeStackNavigationProp} from '@react-navigation/native-stack';
+import {useQuery} from '@tanstack/react-query';
 import {
   Bell,
   Bike,
   Building2,
+  CheckCircle2,
   ChevronRight,
   HeartHandshake,
   LogOut,
   Mail,
+  Pencil,
   Phone,
   Settings,
   Shield,
+  Sparkles,
   Utensils,
 } from 'lucide-react-native';
 
+import {handoversApi} from '../../../api/endpoints/handovers.api';
+import {listingsApi} from '../../../api/endpoints/listings.api';
+import {notificationsApi} from '../../../api/endpoints/notifications.api';
+import {reservationsApi} from '../../../api/endpoints/reservations.api';
 import {usersApi} from '../../../api/endpoints/users.api';
 import {ApiError} from '../../../api/interceptors';
 import {
   ConfirmationModal,
   PrimaryButton,
   StatusBadge,
+  useFeedbackDialog,
 } from '../../../components/common';
 import {AppStackParamList} from '../../../navigation/AppNavigator';
 import {useAuthStore} from '../../../store/authStore';
@@ -67,9 +75,53 @@ const SELF_SERVICE_TOGGLES: Array<{
 
 export const ProfileScreen: React.FC = () => {
   const navigation = useNavigation<Nav>();
+  const {showDialog} = useFeedbackDialog();
   const {user, capabilities, setUser, clearSession} = useAuthStore();
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [updatingCap, setUpdatingCap] = useState<Capability | null>(null);
+
+  const canDonate = capabilities.includes('CAN_DONATE');
+
+  const resQuery = useQuery({
+    queryKey: ['my-reservations'],
+    queryFn: () => reservationsApi.getMyReservations(0, 30),
+    staleTime: 30_000,
+  });
+
+  const hoQuery = useQuery({
+    queryKey: ['my-handovers'],
+    queryFn: () => handoversApi.getMyHandovers(0, 30),
+    staleTime: 30_000,
+  });
+
+  const listingsQuery = useQuery({
+    queryKey: ['my-listings'],
+    queryFn: () => listingsApi.getMyListings(0, 30),
+    enabled: canDonate,
+    staleTime: 30_000,
+  });
+
+  const unreadQuery = useQuery({
+    queryKey: ['unread-notifications'],
+    queryFn: () => notificationsApi.getUnreadCount(),
+    staleTime: 30_000,
+  });
+
+  const claimsCount = useMemo(
+    () =>
+      (resQuery.data ?? []).filter(
+        r => r.status !== 'CANCELLED' && r.status !== 'REJECTED',
+      ).length,
+    [resQuery.data],
+  );
+
+  const rescuesCount = useMemo(
+    () => (hoQuery.data ?? []).filter(h => h.status === 'COMPLETED').length,
+    [hoQuery.data],
+  );
+
+  const sharedCount = canDonate ? (listingsQuery.data ?? []).length : 0;
+  const unreadCount = unreadQuery.data?.unread_count ?? 0;
 
   const initials = (user?.full_name ?? 'A')
     .split(' ')
@@ -82,9 +134,15 @@ export const ProfileScreen: React.FC = () => {
     label: string;
     icon: typeof Settings;
     screen: keyof AppStackParamList;
+    badgeCount?: number;
   }> = [
     {label: 'Account Settings & Password', icon: Settings, screen: 'EditProfile'},
-    {label: 'Notifications', icon: Bell, screen: 'Notifications'},
+    {
+      label: 'Notifications',
+      icon: Bell,
+      screen: 'Notifications',
+      badgeCount: unreadCount > 0 ? unreadCount : undefined,
+    },
     {label: 'NGO Portal', icon: Building2, screen: 'NgoPortal'},
     {label: 'Volunteer Portal', icon: Bike, screen: 'VolunteerPortal'},
   ];
@@ -95,10 +153,12 @@ export const ProfileScreen: React.FC = () => {
       : capabilities.filter(c => c !== cap);
 
     if (next.length === 0) {
-      Alert.alert(
-        'Keep One Capability',
-        'Your account needs at least one active participation role.',
-      );
+      showDialog({
+        tone: 'warning',
+        title: 'Keep One Capability',
+        message: 'Your account needs at least one active participation role.',
+        confirmLabel: 'OK',
+      });
       return;
     }
 
@@ -108,7 +168,12 @@ export const ProfileScreen: React.FC = () => {
       setUser(updatedUser);
     } catch (err) {
       const e = err as unknown as ApiError;
-      Alert.alert('Update Failed', e.message ?? 'Could not update capability.');
+      showDialog({
+        tone: 'danger',
+        title: 'Update Failed',
+        message: e.message ?? 'Could not update capability.',
+        confirmLabel: 'OK',
+      });
     } finally {
       setUpdatingCap(null);
     }
@@ -145,25 +210,91 @@ export const ProfileScreen: React.FC = () => {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}>
         <View style={[styles.profileHero, shadows.elevated]}>
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{initials}</Text>
+          <Pressable
+            onPress={() => navigation.navigate('EditProfile')}
+            accessibilityRole="button"
+            accessibilityLabel="Edit profile"
+            style={styles.heroEditBtn}
+            hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}>
+            <Pencil size={13} color={colors.deepGreen} />
+            <Text style={styles.heroEditText}>Edit</Text>
+          </Pressable>
+
+          <View style={styles.avatarRing}>
+            <View style={styles.avatar}>
+              <Text style={styles.avatarText}>{initials}</Text>
+            </View>
           </View>
+
           <Text style={styles.name}>{user?.full_name}</Text>
+          {user?.bio ? (
+            <Text style={styles.bioText} numberOfLines={2}>
+              {user.bio}
+            </Text>
+          ) : null}
+
           <View style={styles.badges}>
             <StatusBadge label={roleSummary} tone="success" />
             <StatusBadge label={user?.account_status ?? 'PENDING'} />
+            {user?.is_email_verified ? (
+              <View style={styles.verifiedChip}>
+                <CheckCircle2 size={12} color={colors.deepGreen} />
+                <Text style={styles.verifiedChipText}>Gmail Verified</Text>
+              </View>
+            ) : null}
+          </View>
+        </View>
+
+        <View style={[styles.statsCard, shadows.card]}>
+          <View style={styles.statItem}>
+            <View style={[styles.statIconWrap, {backgroundColor: colors.lightGreen}]}>
+              <HeartHandshake size={16} color={colors.primaryGreen} />
+            </View>
+            <Text style={styles.statValue}>{sharedCount}</Text>
+            <Text style={styles.statLabel}>Food Shared</Text>
+          </View>
+
+          <View style={styles.statDivider} />
+
+          <View style={styles.statItem}>
+            <View style={[styles.statIconWrap, {backgroundColor: colors.warningBg}]}>
+              <Utensils size={16} color={colors.warningText} />
+            </View>
+            <Text style={styles.statValue}>{claimsCount}</Text>
+            <Text style={styles.statLabel}>Claims Made</Text>
+          </View>
+
+          <View style={styles.statDivider} />
+
+          <View style={styles.statItem}>
+            <View style={[styles.statIconWrap, {backgroundColor: colors.creamSurface}]}>
+              <Sparkles size={16} color={colors.deepGreen} />
+            </View>
+            <Text style={styles.statValue}>{rescuesCount}</Text>
+            <Text style={styles.statLabel}>Rescues Done</Text>
           </View>
         </View>
 
         <View style={[styles.card, shadows.card]}>
-          <Text style={styles.sectionTitle}>Contact Details</Text>
-          <View style={styles.infoRow}>
-            <Mail size={18} color={colors.primaryGreen} />
-            <Text style={styles.infoText}>{user?.email}</Text>
+          <Text style={styles.sectionTitle}>Contact & Verification</Text>
+          <View style={styles.infoRowBetween}>
+            <View style={styles.infoLeft}>
+              <Mail size={18} color={colors.primaryGreen} />
+              <Text style={styles.infoText} numberOfLines={1}>
+                {user?.email}
+              </Text>
+            </View>
+            {user?.is_email_verified ? (
+              <StatusBadge label="VERIFIED" tone="success" />
+            ) : (
+              <StatusBadge label="UNVERIFIED" tone="warning" />
+            )}
           </View>
-          <View style={styles.infoRow}>
-            <Phone size={18} color={colors.primaryGreen} />
-            <Text style={styles.infoText}>{user?.phone}</Text>
+          <View style={styles.infoRowBetween}>
+            <View style={styles.infoLeft}>
+              <Phone size={18} color={colors.primaryGreen} />
+              <Text style={styles.infoText}>{user?.phone}</Text>
+            </View>
           </View>
         </View>
 
@@ -187,8 +318,15 @@ export const ProfileScreen: React.FC = () => {
             const busy = updatingCap === item.capability;
             return (
               <View key={item.capability} style={styles.capRow}>
-                <View style={styles.capIconBox}>
-                  <Icon size={17} color={colors.primaryGreen} />
+                <View
+                  style={[
+                    styles.capIconBox,
+                    enabled && styles.capIconBoxActive,
+                  ]}>
+                  <Icon
+                    size={17}
+                    color={enabled ? colors.white : colors.primaryGreen}
+                  />
                 </View>
                 <View style={styles.capTextWrap}>
                   <Text style={styles.capRowTitle}>{item.title}</Text>
@@ -221,19 +359,29 @@ export const ProfileScreen: React.FC = () => {
 
         <View style={[styles.card, shadows.card]}>
           <Text style={styles.sectionTitle}>Portals & Settings</Text>
-          {links.map(item => {
+          {links.map((item, idx) => {
             const Icon = item.icon;
+            const isLast = idx === links.length - 1;
             return (
               <Pressable
                 key={item.screen}
                 onPress={() => navigation.navigate(item.screen as never)}
                 android_ripple={{color: colors.mintTint}}
-                style={styles.linkRow}>
+                style={[styles.linkRow, isLast && styles.linkRowLast]}>
                 <View style={styles.linkLeft}>
                   <Icon size={18} color={colors.primaryGreen} />
                   <Text style={styles.linkText}>{item.label}</Text>
                 </View>
-                <ChevronRight size={18} color={colors.textSecondary} />
+                <View style={styles.linkRight}>
+                  {item.badgeCount ? (
+                    <View style={styles.unreadPill}>
+                      <Text style={styles.unreadPillText}>
+                        {item.badgeCount}
+                      </Text>
+                    </View>
+                  ) : null}
+                  <ChevronRight size={18} color={colors.textSecondary} />
+                </View>
               </Pressable>
             );
           })}
@@ -249,6 +397,7 @@ export const ProfileScreen: React.FC = () => {
 
       <ConfirmationModal
         visible={confirmLogout}
+        tone="danger"
         title="Logout"
         message="Are you sure you want to sign out of AharaLoop?"
         confirmLabel="Logout"
@@ -270,6 +419,34 @@ const styles = StyleSheet.create({
     borderRadius: radius.xl,
     padding: spacing.xl,
     alignItems: 'center',
+    position: 'relative',
+  },
+  heroEditBtn: {
+    position: 'absolute',
+    top: spacing.md,
+    right: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: colors.lightGreen,
+    paddingHorizontal: spacing.sm + 4,
+    paddingVertical: 6,
+    borderRadius: radius.full,
+  },
+  heroEditText: {
+    ...typography.caption,
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.deepGreen,
+  },
+  avatarRing: {
+    width: 84,
+    height: 84,
+    borderRadius: radius.full,
+    backgroundColor: 'rgba(255, 255, 255, 0.24)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.md,
   },
   avatar: {
     width: 72,
@@ -278,7 +455,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.white,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: spacing.md,
   },
   avatarText: {
     ...typography.h1,
@@ -287,9 +463,74 @@ const styles = StyleSheet.create({
   name: {
     ...typography.h2,
     color: colors.white,
-    marginBottom: spacing.sm,
+    marginBottom: 4,
+    textAlign: 'center',
   },
-  badges: {flexDirection: 'row', gap: spacing.sm},
+  bioText: {
+    ...typography.caption,
+    color: colors.lightGreen,
+    textAlign: 'center',
+    marginBottom: spacing.sm + 2,
+    paddingHorizontal: spacing.md,
+  },
+  badges: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    marginTop: 4,
+  },
+  verifiedChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.lightGreen,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.full,
+  },
+  verifiedChipText: {
+    ...typography.caption,
+    fontWeight: '700',
+    color: colors.deepGreen,
+  },
+  statsCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    paddingVertical: spacing.md + 2,
+    paddingHorizontal: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  statItem: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 4,
+  },
+  statIconWrap: {
+    width: 34,
+    height: 34,
+    borderRadius: radius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+  },
+  statValue: {
+    ...typography.h3,
+    color: colors.textPrimary,
+  },
+  statLabel: {
+    ...typography.caption,
+    fontSize: 12,
+    color: colors.textSecondary,
+  },
+  statDivider: {
+    width: 1,
+    height: 44,
+    backgroundColor: colors.border,
+  },
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
@@ -299,13 +540,20 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {...typography.h3, marginBottom: spacing.md},
   sectionTitleNoMargin: {...typography.h3},
-  infoRow: {
+  infoRowBetween: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    paddingVertical: spacing.xs + 2,
+  },
+  infoLeft: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    paddingVertical: spacing.xs + 2,
   },
-  infoText: {...typography.body},
+  infoText: {...typography.body, flex: 1},
   linkRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -314,8 +562,27 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
+  linkRowLast: {
+    borderBottomWidth: 0,
+    paddingBottom: spacing.xs,
+  },
   linkLeft: {flexDirection: 'row', alignItems: 'center', gap: spacing.md},
+  linkRight: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm},
   linkText: {...typography.bodyMedium},
+  unreadPill: {
+    backgroundColor: colors.danger,
+    borderRadius: radius.full,
+    minWidth: 22,
+    height: 22,
+    paddingHorizontal: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  unreadPillText: {
+    color: colors.white,
+    fontSize: 11,
+    fontWeight: '700',
+  },
   capHeader: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -339,6 +606,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.lightGreen,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  capIconBoxActive: {
+    backgroundColor: colors.primaryGreen,
   },
   capTextWrap: {flex: 1},
   capRowTitle: {...typography.bodyMedium, fontSize: 14},

@@ -1,4 +1,4 @@
-import React, {useCallback, useMemo, useState} from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   FlatList,
   ListRenderItem,
@@ -10,11 +10,11 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import {SafeAreaView} from 'react-native-safe-area-context';
-import {CompositeNavigationProp, useNavigation} from '@react-navigation/native';
-import {BottomTabNavigationProp} from '@react-navigation/bottom-tabs';
-import {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {useQuery} from '@tanstack/react-query';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { CompositeNavigationProp, useNavigation } from '@react-navigation/native';
+import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useQuery } from '@tanstack/react-query';
 import {
   Apple,
   Bell,
@@ -34,10 +34,10 @@ import {
   Wheat,
 } from 'lucide-react-native';
 
-import {listingsApi} from '../../../api/endpoints/listings.api';
-import {notificationsApi} from '../../../api/endpoints/notifications.api';
-import {ApiError} from '../../../api/interceptors';
-import {FoodCard} from '../../../components/cards/FoodCard';
+import { listingsApi } from '../../../api/endpoints/listings.api';
+import { notificationsApi } from '../../../api/endpoints/notifications.api';
+import { ApiError } from '../../../api/interceptors';
+import { FoodCard } from '../../../components/cards/FoodCard';
 import {
   BannerCarousel,
   BannerSlide,
@@ -45,12 +45,12 @@ import {
   ErrorState,
   LoadingSkeleton,
 } from '../../../components/common';
-import {useCurrentLocation} from '../../../hooks/useCurrentLocation';
-import {AppStackParamList} from '../../../navigation/AppNavigator';
-import {MainTabParamList} from '../../../navigation/MainTabNavigator';
-import {useAuthStore} from '../../../store/authStore';
-import {colors, radius, spacing, typography} from '../../../theme/tokens';
-import {FoodCategory, NearbyFoodListing} from '../../../types/models';
+import { useCurrentLocation } from '../../../hooks/useCurrentLocation';
+import { AppStackParamList } from '../../../navigation/AppNavigator';
+import { MainTabParamList } from '../../../navigation/MainTabNavigator';
+import { useAuthStore } from '../../../store/authStore';
+import { colors, radius, spacing, typography } from '../../../theme/tokens';
+import { FoodCategory, NearbyFoodListing } from '../../../types/models';
 
 type Nav = CompositeNavigationProp<
   BottomTabNavigationProp<MainTabParamList>,
@@ -119,8 +119,8 @@ const SURPLUS_CATEGORIES: SurplusCategoryTile[] = [
 
 export const HomeScreen: React.FC = () => {
   const navigation = useNavigation<Nav>();
-  const {user, hasCapability} = useAuthStore();
-  const {coords} = useCurrentLocation();
+  const { user, hasCapability } = useAuthStore();
+  const { coords, hasGpsFix } = useCurrentLocation();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<FoodCategory | undefined>(
@@ -232,11 +232,11 @@ export const HomeScreen: React.FC = () => {
   const unreadCount = unreadQuery.data?.unread_count ?? 0;
 
   const renderListingItem: ListRenderItem<NearbyFoodListing> = useCallback(
-    ({item}) => (
+    ({ item }) => (
       <FoodCard
         listing={item}
         onPress={() =>
-          navigation.navigate('FoodListingDetail', {listingId: item.id})
+          navigation.navigate('FoodListingDetail', { listingId: item.id })
         }
       />
     ),
@@ -262,16 +262,16 @@ export const HomeScreen: React.FC = () => {
                   key={cat.label}
                   onPress={() => setSelectedCategory(cat.value)}
                   accessibilityRole="button"
-                  accessibilityState={{selected: active}}
+                  accessibilityState={{ selected: active }}
                   accessibilityLabel={cat.label.replace('\n', ' ')}
-                  style={({pressed}) => [
+                  style={({ pressed }) => [
                     styles.catItem,
                     pressed && styles.pressed,
                   ]}>
                   <View
                     style={[
                       styles.catTile,
-                      {backgroundColor: cat.bg},
+                      { backgroundColor: cat.bg },
                       active && styles.catTileActive,
                     ]}>
                     <Icon size={24} color={cat.tint} />
@@ -294,7 +294,7 @@ export const HomeScreen: React.FC = () => {
           <Pressable
             onPress={() => setSafetyOnly(s => !s)}
             accessibilityRole="switch"
-            accessibilityState={{checked: safetyOnly}}
+            accessibilityState={{ checked: safetyOnly }}
             style={[styles.filterPill, safetyOnly && styles.filterPillActive]}>
             <ShieldCheck
               size={14}
@@ -340,7 +340,7 @@ export const HomeScreen: React.FC = () => {
           </Text>
           <Pressable
             onPress={() => navigation.navigate('Explore')}
-            hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}>
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
             <Text style={styles.seeAll}>See map →</Text>
           </Pressable>
         </View>
@@ -395,7 +395,9 @@ export const HomeScreen: React.FC = () => {
             </View>
             <View style={styles.locationTextWrap}>
               <View style={styles.cityRow}>
-                <Text style={styles.cityTitle}>Hyderabad</Text>
+                <Text style={styles.cityTitle}>
+                  {hasGpsFix ? 'Nearby · GPS Live' : 'Nearby Surplus'}
+                </Text>
                 <ChevronDown size={16} color={colors.textPrimary} />
               </View>
               <Text style={styles.citySub} numberOfLines={1}>
@@ -410,7 +412,7 @@ export const HomeScreen: React.FC = () => {
               accessibilityRole="button"
               accessibilityLabel="Notifications"
               style={styles.bellBtn}
-              hitSlop={{top: 4, bottom: 4, left: 4, right: 4}}>
+              hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}>
               <Bell size={20} color={colors.textPrimary} />
               {unreadCount > 0 ? <View style={styles.bellBadge} /> : null}
             </Pressable>
@@ -438,18 +440,18 @@ export const HomeScreen: React.FC = () => {
           <Pressable
             onPress={() => setVegOnly(v => !v)}
             accessibilityRole="switch"
-            accessibilityState={{checked: vegOnly}}
+            accessibilityState={{ checked: vegOnly }}
             accessibilityLabel="Vegetarian surplus only"
             style={[styles.vegToggle, vegOnly && styles.vegToggleActive]}>
             <View
               style={[
                 styles.fssaiBox,
-                {borderColor: vegOnly ? colors.white : colors.primaryGreen},
+                { borderColor: vegOnly ? colors.white : colors.primaryGreen },
               ]}>
               <View
                 style={[
                   styles.fssaiDot,
-                  {backgroundColor: vegOnly ? colors.white : colors.primaryGreen},
+                  { backgroundColor: vegOnly ? colors.white : colors.primaryGreen },
                 ]}
               />
             </View>
@@ -488,7 +490,7 @@ export const HomeScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  safe: {flex: 1, backgroundColor: colors.background},
+  safe: { flex: 1, backgroundColor: colors.background },
   stickyHeader: {
     backgroundColor: colors.surface,
     paddingHorizontal: spacing.lg,
@@ -518,10 +520,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  locationTextWrap: {flex: 1},
-  cityRow: {flexDirection: 'row', alignItems: 'center', gap: 3},
-  cityTitle: {...typography.h3},
-  citySub: {...typography.caption},
+  locationTextWrap: { flex: 1 },
+  cityRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  cityTitle: { ...typography.h3 },
+  citySub: { ...typography.caption },
   topActions: {
     flexDirection: 'row',
     alignItems: 'center',

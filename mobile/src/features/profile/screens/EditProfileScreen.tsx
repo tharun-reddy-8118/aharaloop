@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {Alert, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {ScrollView, StyleSheet, Text, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {useMutation} from '@tanstack/react-query';
@@ -11,6 +11,7 @@ import {
   AppInput,
   ConfirmationModal,
   PrimaryButton,
+  useFeedbackDialog,
 } from '../../../components/common';
 import {AppStackParamList} from '../../../navigation/AppNavigator';
 import {useAuthStore} from '../../../store/authStore';
@@ -20,6 +21,7 @@ type Props = NativeStackScreenProps<AppStackParamList, 'EditProfile'>;
 
 export const EditProfileScreen: React.FC<Props> = ({navigation}) => {
   const {user, setUser, clearSession} = useAuthStore();
+  const {showDialog} = useFeedbackDialog();
   const [fullName, setFullName] = useState(user?.full_name ?? '');
   const [bio, setBio] = useState(user?.bio ?? '');
   const [currentPassword, setCurrentPassword] = useState('');
@@ -34,9 +36,21 @@ export const EditProfileScreen: React.FC<Props> = ({navigation}) => {
       }),
     onSuccess: updated => {
       setUser(updated);
-      Alert.alert('Saved', 'Profile updated successfully.');
+      showDialog({
+        tone: 'success',
+        badgeLabel: 'Profile Saved',
+        title: 'Profile Updated!',
+        message: 'Your community profile changes are saved.',
+        confirmLabel: 'Done',
+      });
     },
-    onError: err => Alert.alert('Error', (err as unknown as ApiError).message),
+    onError: err =>
+      showDialog({
+        tone: 'danger',
+        title: 'Update Failed',
+        message: (err as unknown as ApiError).message,
+        confirmLabel: 'OK',
+      }),
   });
 
   const passwordMutation = useMutation({
@@ -48,9 +62,21 @@ export const EditProfileScreen: React.FC<Props> = ({navigation}) => {
     onSuccess: () => {
       setCurrentPassword('');
       setNewPassword('');
-      Alert.alert('Password Changed', 'Your password has been updated.');
+      showDialog({
+        tone: 'success',
+        badgeLabel: 'Security Updated',
+        title: 'Password Changed!',
+        message: 'Your new password is now active.',
+        confirmLabel: 'Done',
+      });
     },
-    onError: err => Alert.alert('Error', (err as unknown as ApiError).message),
+    onError: err =>
+      showDialog({
+        tone: 'danger',
+        title: 'Password Update Failed',
+        message: (err as unknown as ApiError).message,
+        confirmLabel: 'OK',
+      }),
   });
 
   const deactivateMutation = useMutation({
@@ -59,7 +85,13 @@ export const EditProfileScreen: React.FC<Props> = ({navigation}) => {
       setConfirmDeactivate(false);
       await clearSession();
     },
-    onError: err => Alert.alert('Error', (err as unknown as ApiError).message),
+    onError: err =>
+      showDialog({
+        tone: 'danger',
+        title: 'Action Failed',
+        message: (err as unknown as ApiError).message,
+        confirmLabel: 'OK',
+      }),
   });
 
   return (
@@ -125,6 +157,7 @@ export const EditProfileScreen: React.FC<Props> = ({navigation}) => {
 
       <ConfirmationModal
         visible={confirmDeactivate}
+        tone="danger"
         title="Deactivate Account?"
         message="This will deactivate your AharaLoop account and sign you out."
         confirmLabel="Deactivate"

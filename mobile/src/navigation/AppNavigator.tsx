@@ -1,4 +1,5 @@
 import React from 'react';
+import {NavigatorScreenParams} from '@react-navigation/native';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
 
 import {CreateListingScreen} from '../features/food-listings/screens/CreateListingScreen';
@@ -7,10 +8,10 @@ import {NgoPortalScreen} from '../features/ngos/screens/NgoPortalScreen';
 import {NotificationsScreen} from '../features/notifications/screens/NotificationsScreen';
 import {EditProfileScreen} from '../features/profile/screens/EditProfileScreen';
 import {VolunteerPortalScreen} from '../features/volunteers/screens/VolunteerPortalScreen';
-import {MainTabNavigator} from './MainTabNavigator';
+import {MainTabNavigator, MainTabParamList} from './MainTabNavigator';
 
 export type AppStackParamList = {
-  MainTabs: undefined;
+  MainTabs: NavigatorScreenParams<MainTabParamList> | undefined;
   FoodListingDetail: {listingId: number};
   CreateListing: undefined;
   Notifications: undefined;

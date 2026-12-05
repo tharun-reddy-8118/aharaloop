@@ -31,7 +31,7 @@ describe('useAuthStore', () => {
     expect(state.hasCapability('CAN_DONATE')).toBe(true);
     expect(state.hasCapability('CAN_RESERVE')).toBe(true);
     expect(state.hasCapability('CAN_ADMINISTER_PLATFORM')).toBe(false);
-    expect(Keychain.setGenericPassword).toHaveBeenCalledTimes(1);
+    expect(Keychain.setGenericPassword).toHaveBeenCalledTimes(2);
   });
 
   it('clears token and capabilities on clearSession', async () => {
@@ -43,7 +43,7 @@ describe('useAuthStore', () => {
     expect(state.token).toBeNull();
     expect(state.user).toBeNull();
     expect(state.capabilities).toEqual([]);
-    expect(Keychain.resetGenericPassword).toHaveBeenCalledTimes(1);
+    expect(Keychain.resetGenericPassword).toHaveBeenCalledTimes(2);
   });
 
   it('supports server multi-capabilities on a single account regardless of primary role', () => {
