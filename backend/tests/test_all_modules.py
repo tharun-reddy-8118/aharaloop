@@ -351,6 +351,9 @@ class TestAllBackendModules(unittest.TestCase):
             found_types = {item["notification_type"] for item in auto_notifs}
             for req_type in expected_types:
                 self.assertIn(req_type, found_types, f"Missing {req_type} notification in {found_types}")
+            if tok is self.ngo_tok:
+                ngo_titles = {item["title"] for item in auto_notifs}
+                self.assertIn("NGO Status: VERIFIED", ngo_titles)
 
         db = SessionLocal()
         try:

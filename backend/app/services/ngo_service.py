@@ -152,6 +152,14 @@ def verify_ngo(
             ngo.verified_at = datetime.now(timezone.utc)
 
         ngo_repo.save_ngo(db, ngo)
+        notification_service.send_internal_notification(
+            db,
+            user_id=ngo.primary_admin_id,
+            notification_type=NotificationType.NGO,
+            title=f"NGO Status: {payload.verification_status.value}",
+            message=f"Verification status for '{ngo.name}' is now {payload.verification_status.value}.",
+            data={"ngo_id": ngo.id},
+        )
 
     return ngo_repo.get_ngo_response(db, ngo)
 
