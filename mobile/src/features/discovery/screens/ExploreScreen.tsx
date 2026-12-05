@@ -53,8 +53,13 @@ const CATEGORIES: Array<{label: string; value?: FoodCategory}> = [
 
 export const ExploreScreen: React.FC = () => {
   const navigation = useNavigation<Nav>();
-  const {coords, permissionDenied, refreshLocation, placeName} =
-    useCurrentLocation();
+  const {
+    coords,
+    permissionDenied,
+    openLocationPicker,
+    placeName,
+    landmark,
+  } = useCurrentLocation();
   const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
   const [radiusKm, setRadiusKm] = useState<number>(10);
   const [category, setCategory] = useState<FoodCategory | undefined>(undefined);
@@ -108,9 +113,11 @@ export const ExploreScreen: React.FC = () => {
         variant="hero"
         title="Explore Surplus"
         subtitle={
-          placeName
-            ? `${placeName} · ${data?.total ?? 0} shares within ${radiusKm} km`
-            : `${data?.total ?? 0} community shares within ${radiusKm} km`
+          landmark
+            ? `Near ${landmark} · ${data?.total ?? 0} shares within ${radiusKm} km`
+            : placeName
+              ? `${placeName} · ${data?.total ?? 0} shares within ${radiusKm} km`
+              : `${data?.total ?? 0} community shares within ${radiusKm} km`
         }
         rightSlot={
           <Pressable
@@ -131,10 +138,10 @@ export const ExploreScreen: React.FC = () => {
       />
 
       {permissionDenied ? (
-        <Pressable onPress={refreshLocation} style={styles.permBanner}>
+        <Pressable onPress={openLocationPicker} style={styles.permBanner}>
           <MapPin size={16} color={colors.warningText} />
           <Text style={styles.permText}>
-            Location permission denied — showing Hyderabad center. Tap to retry.
+            Location access off — tap to detect GPS, search, or drop a map pin.
           </Text>
         </Pressable>
       ) : null}
@@ -144,6 +151,15 @@ export const ExploreScreen: React.FC = () => {
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.filterRow}>
+          <Pressable
+            onPress={openLocationPicker}
+            style={styles.chip}
+            accessibilityRole="button">
+            <MapPin size={13} color={colors.primaryGreen} />
+            <Text style={styles.chipText}>
+              {placeName ? 'Change Area' : 'Set Location'}
+            </Text>
+          </Pressable>
           {RADII.map(r => (
             <Pressable
               key={r}

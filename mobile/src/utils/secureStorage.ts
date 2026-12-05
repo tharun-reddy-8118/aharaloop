@@ -6,6 +6,22 @@ const TOKEN_SERVICE = 'com.aharaloop.auth.jwt';
 const TOKEN_USERNAME = 'aharaloop_access_token';
 const PROFILE_SERVICE = 'com.aharaloop.auth.profile';
 const PROFILE_USERNAME = 'aharaloop_user_profile';
+const LOCATION_SERVICE = 'com.aharaloop.location.last';
+const LOCATION_USERNAME = 'aharaloop_saved_location';
+
+export interface PersistedLocation {
+  latitude: number;
+  longitude: number;
+  source: 'gps' | 'manual';
+  place: {
+    placeName: string;
+    landmark: string | null;
+    cityName: string;
+    stateName: string;
+    postalCode: string;
+    fullAddress: string;
+  } | null;
+}
 
 export async function saveAccessToken(token: string): Promise<void> {
   await Keychain.setGenericPassword(TOKEN_USERNAME, token, {
@@ -66,5 +82,34 @@ export async function clearCachedUser(): Promise<void> {
     await Keychain.resetGenericPassword({service: PROFILE_SERVICE});
   } catch {
     // Ignore errors if no cached profile exists
+  }
+}
+
+export async function saveLastLocation(
+  location: PersistedLocation,
+): Promise<void> {
+  try {
+    await Keychain.setGenericPassword(
+      LOCATION_USERNAME,
+      JSON.stringify(location),
+      {
+        service: LOCATION_SERVICE,
+        accessible: Keychain.ACCESSIBLE.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+      },
+    );
+  } catch {
+    // Non-fatal if persistence fails
+  }
+}
+
+export async function getLastLocation(): Promise<PersistedLocation | null> {
+  try {
+    const creds = await Keychain.getGenericPassword({service: LOCATION_SERVICE});
+    if (creds && creds.password) {
+      return JSON.parse(creds.password) as PersistedLocation;
+    }
+    return null;
+  } catch {
+    return null;
   }
 }

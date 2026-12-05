@@ -7,6 +7,7 @@ export * from './EmptyState';
 export * from './ErrorState';
 export * from './FeedbackDialog';
 export * from './LoadingSkeleton';
+export * from './LocationPickerModal';
 export * from './PrimaryButton';
 export * from './SecondaryButton';
 export * from './StatusBadge';

@@ -122,10 +122,13 @@ export const HomeScreen: React.FC = () => {
   const { user, hasCapability } = useAuthStore();
   const {
     coords,
+    source,
     hasGpsFix,
     permissionDenied,
     loading: gpsLoading,
     refreshLocation,
+    openLocationPicker,
+    landmark,
     placeName,
     cityName,
     stateName,
@@ -395,9 +398,12 @@ export const HomeScreen: React.FC = () => {
       <View style={styles.stickyHeader}>
         <View style={styles.topLocationRow}>
           <Pressable
-            onPress={() =>
-              permissionDenied ? refreshLocation() : navigation.navigate('Explore')
-            }
+            onPress={() => {
+              if (source !== 'manual') {
+                refreshLocation();
+              }
+              openLocationPicker();
+            }}
             accessibilityRole="button"
             accessibilityLabel="Present location and nearby area"
             style={styles.locationLeft}>
@@ -407,24 +413,28 @@ export const HomeScreen: React.FC = () => {
             <View style={styles.locationTextWrap}>
               <View style={styles.cityRow}>
                 <Text style={styles.cityTitle} numberOfLines={1}>
-                  {placeName
-                    ? placeName
-                    : hasGpsFix
-                      ? `${coords.latitude.toFixed(3)}, ${coords.longitude.toFixed(3)}`
-                      : permissionDenied
-                        ? 'Enable Location'
-                        : gpsLoading
-                          ? 'Locating...'
-                          : 'Nearby Community'}
+                  {gpsLoading && !placeName && !landmark
+                    ? 'Locating device...'
+                    : placeName
+                      ? placeName
+                      : landmark
+                        ? `Near ${landmark}`
+                        : hasGpsFix
+                          ? `${coords.latitude.toFixed(3)}, ${coords.longitude.toFixed(3)}`
+                          : permissionDenied
+                            ? 'Enable Location'
+                            : 'Set Location'}
                 </Text>
                 <ChevronDown size={16} color={colors.textPrimary} />
               </View>
               <Text style={styles.citySub} numberOfLines={1}>
                 {permissionDenied
-                  ? 'Tap to allow GPS for your present location'
-                  : hasGpsFix && cityName
-                    ? `Present GPS · ${cityName}${stateName ? `, ${stateName}` : ''}`
-                    : 'Community Food Rescue · Zero Waste'}
+                  ? 'Tap to allow GPS, search, or pin location'
+                  : landmark
+                    ? `Near ${landmark} · ${source === 'manual' ? 'Pinned' : 'GPS'}`
+                    : hasGpsFix && cityName
+                      ? `${source === 'manual' ? 'Pinned' : 'Device GPS'} · ${cityName}${stateName ? `, ${stateName}` : ''}`
+                      : 'Tap to detect GPS, search, or pin on map'}
               </Text>
             </View>
           </Pressable>

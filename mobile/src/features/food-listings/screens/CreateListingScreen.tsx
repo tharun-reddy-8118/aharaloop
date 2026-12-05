@@ -54,9 +54,12 @@ export const CreateListingScreen: React.FC<Props> = ({navigation}) => {
   const {showDialog} = useFeedbackDialog();
   const {
     coords,
+    source,
     hasGpsFix,
     loading: gpsLoading,
     refreshLocation,
+    openLocationPicker,
+    landmark,
     placeName,
     fullAddress,
   } = useCurrentLocation();
@@ -70,13 +73,33 @@ export const CreateListingScreen: React.FC<Props> = ({navigation}) => {
   const [storageType, setStorageType] = useState<StorageType>('AMBIENT');
   const [pickupAddress, setPickupAddress] = useState('');
   const didAutofillRef = React.useRef(false);
+  const lastManualKeyRef = React.useRef('');
 
   React.useEffect(() => {
-    if (hasGpsFix && fullAddress && !didAutofillRef.current && pickupAddress.trim().length === 0) {
+    const manualKey =
+      source === 'manual'
+        ? `${coords.latitude.toFixed(4)},${coords.longitude.toFixed(4)},${fullAddress ?? ''}`
+        : '';
+    if (
+      source === 'manual' &&
+      fullAddress &&
+      manualKey !== lastManualKeyRef.current
+    ) {
+      lastManualKeyRef.current = manualKey;
+      didAutofillRef.current = true;
+      setPickupAddress(fullAddress);
+      return;
+    }
+    if (
+      hasGpsFix &&
+      fullAddress &&
+      !didAutofillRef.current &&
+      pickupAddress.trim().length === 0
+    ) {
       didAutofillRef.current = true;
       setPickupAddress(fullAddress);
     }
-  }, [hasGpsFix, fullAddress, pickupAddress]);
+  }, [coords.latitude, coords.longitude, fullAddress, hasGpsFix, pickupAddress, source]);
   const [isVegetarian, setIsVegetarian] = useState(true);
   const [hoursAvailable, setHoursAvailable] = useState('4');
   const [pickedImages, setPickedImages] = useState<
@@ -285,20 +308,30 @@ export const CreateListingScreen: React.FC<Props> = ({navigation}) => {
               />
               <Text style={styles.gpsText}>
                 {hasGpsFix
-                  ? `${placeName ? `${placeName} · ` : ''}${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`
-                  : `Default Pin · ${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`}
+                  ? `${landmark ? `Near ${landmark} · ` : ''}${placeName ? `${placeName} · ` : ''}${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`
+                  : `Pin: ${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`}
               </Text>
             </View>
-            <Pressable
-              onPress={() => refreshLocation()}
-              disabled={gpsLoading}
-              style={styles.gpsRefreshPill}
-              accessibilityRole="button">
-              <RefreshCw size={13} color={colors.primaryGreen} />
-              <Text style={styles.gpsRefreshText}>
-                {gpsLoading ? 'Locating...' : 'Refresh GPS'}
-              </Text>
-            </Pressable>
+            <View style={styles.gpsActions}>
+              <Pressable
+                onPress={openLocationPicker}
+                style={styles.gpsRefreshPill}
+                accessibilityRole="button">
+                <Text style={styles.gpsRefreshText}>Search / Pin</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  refreshLocation();
+                }}
+                disabled={gpsLoading}
+                style={styles.gpsRefreshPill}
+                accessibilityRole="button">
+                <RefreshCw size={13} color={colors.primaryGreen} />
+                <Text style={styles.gpsRefreshText}>
+                  {gpsLoading ? 'Locating...' : 'GPS'}
+                </Text>
+              </Pressable>
+            </View>
           </View>
           <AppInput
             label="Available For (hours)"
@@ -458,7 +491,13 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   gpsLeft: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.xs + 2},
-  gpsText: {...typography.caption, fontSize: 12, color: colors.textSecondary},
+  gpsText: {
+    ...typography.caption,
+    fontSize: 12,
+    color: colors.textSecondary,
+    flex: 1,
+  },
+  gpsActions: {flexDirection: 'row', alignItems: 'center', gap: spacing.xs},
   gpsRefreshPill: {
     flexDirection: 'row',
     alignItems: 'center',
