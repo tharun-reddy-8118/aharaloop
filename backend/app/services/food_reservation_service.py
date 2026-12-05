@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.api.v1.dependencies import get_user_capabilities
 from app.core.capabilities import Capability
+from app.models.notification import NotificationType
 from app.models.user import User, UserRole
 from app.models.food_listing import FoodListing, FoodListingStatus
 from app.models.food_reservation import (
@@ -17,6 +18,7 @@ from app.schemas.food_reservation import (
     FoodReservationReject,
 )
 from app.repositories import food_reservation_repository as reservation_repo
+from app.services import notification_service
 
 
 def validate_reservation_access(user: User):
@@ -116,6 +118,23 @@ def create_reservation(
         if payload.quantity == remaining_quantity:
             listing.status = FoodListingStatus.RESERVED
             reservation_repo.save_listing_changes(db, listing)
+
+        notification_service.send_internal_notification(
+            db,
+            user_id=listing.donor_id,
+            notification_type=NotificationType.RESERVATION,
+            title="New Surplus Claim Request",
+            message=f"{current_user.full_name} requested {payload.quantity} {listing.quantity_unit} of '{listing.title}'.",
+            data={"food_listing_id": listing.id, "reservation_id": created_reservation.id},
+        )
+        notification_service.send_internal_notification(
+            db,
+            user_id=current_user.id,
+            notification_type=NotificationType.RESERVATION,
+            title="Reservation Submitted",
+            message=f"Claim #{created_reservation.id} for '{listing.title}' is waiting for donor confirmation.",
+            data={"food_listing_id": listing.id, "reservation_id": created_reservation.id},
+        )
 
     return created_reservation
 
@@ -218,6 +237,15 @@ def cancel_reservation(
             listing.status = FoodListingStatus.AVAILABLE
             reservation_repo.save_listing_changes(db, listing)
 
+        notification_service.send_internal_notification(
+            db,
+            user_id=listing.donor_id,
+            notification_type=NotificationType.RESERVATION,
+            title="Reservation Cancelled",
+            message=f"A claim for {reservation.quantity} {listing.quantity_unit} of '{listing.title}' was cancelled.",
+            data={"food_listing_id": listing.id, "reservation_id": reservation.id},
+        )
+
     return reservation
 
 
@@ -315,7 +343,7 @@ def confirm_reservation(
     reservation_id: int,
 ) -> FoodReservation:
     with reservation_repo.reservation_transaction(db):
-        _, reservation = _get_locked_listing_and_reservation_for_donor(
+        listing, reservation = _get_locked_listing_and_reservation_for_donor(
             db,
             reservation_id,
             current_user.id,
@@ -329,6 +357,15 @@ def confirm_reservation(
 
         reservation.status = ReservationStatus.CONFIRMED
         reservation_repo.save_reservation_changes(db, reservation)
+
+        notification_service.send_internal_notification(
+            db,
+            user_id=reservation.recipient_id,
+            notification_type=NotificationType.RESERVATION,
+            title="Reservation Confirmed!",
+            message=f"Your pickup claim for '{listing.title}' has been confirmed by the donor.",
+            data={"food_listing_id": listing.id, "reservation_id": reservation.id},
+        )
 
     return reservation
 
@@ -368,5 +405,14 @@ def reject_reservation(
         ):
             listing.status = FoodListingStatus.AVAILABLE
             reservation_repo.save_listing_changes(db, listing)
+
+        notification_service.send_internal_notification(
+            db,
+            user_id=reservation.recipient_id,
+            notification_type=NotificationType.RESERVATION,
+            title="Reservation Declined",
+            message=f"Claim for '{listing.title}' was declined: {payload.rejection_reason}",
+            data={"food_listing_id": listing.id, "reservation_id": reservation.id},
+        )
 
     return reservation

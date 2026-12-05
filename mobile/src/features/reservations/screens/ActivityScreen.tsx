@@ -142,6 +142,8 @@ export const ActivityScreen: React.FC = () => {
       queryClient.invalidateQueries({queryKey: ['my-reservations']});
       queryClient.invalidateQueries({queryKey: ['home-nearby']});
       queryClient.invalidateQueries({queryKey: ['nearby-listings']});
+      queryClient.invalidateQueries({queryKey: ['notifications']});
+      queryClient.invalidateQueries({queryKey: ['unread-notifications']});
       showDialog({
         tone: 'info',
         badgeLabel: 'Reservation Released',
@@ -167,6 +169,8 @@ export const ActivityScreen: React.FC = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({queryKey: ['my-handovers']});
+      queryClient.invalidateQueries({queryKey: ['notifications']});
+      queryClient.invalidateQueries({queryKey: ['unread-notifications']});
       showDialog({
         tone: 'success',
         badgeLabel: 'Verified',
@@ -194,6 +198,8 @@ export const ActivityScreen: React.FC = () => {
     onSuccess: (_data, handoverId) => {
       queryClient.invalidateQueries({queryKey: ['my-handovers']});
       queryClient.invalidateQueries({queryKey: ['my-reservations']});
+      queryClient.invalidateQueries({queryKey: ['notifications']});
+      queryClient.invalidateQueries({queryKey: ['unread-notifications']});
       showDialog({
         tone: 'success',
         badgeLabel: 'Food Rescue Complete',

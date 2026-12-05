@@ -14,6 +14,7 @@ import {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {Plus} from 'lucide-react-native';
 
+import {donationsApi} from '../../../api/endpoints/donations.api';
 import {handoversApi} from '../../../api/endpoints/handovers.api';
 import {listingsApi} from '../../../api/endpoints/listings.api';
 import {reservationsApi} from '../../../api/endpoints/reservations.api';
@@ -28,6 +29,7 @@ import {
   LoadingSkeleton,
   PrimaryButton,
   SecondaryButton,
+  StatusBadge,
   useFeedbackDialog,
 } from '../../../components/common';
 import {AppStackParamList} from '../../../navigation/AppNavigator';
@@ -39,7 +41,9 @@ export const DonateScreen: React.FC = () => {
   const navigation = useNavigation<Nav>();
   const queryClient = useQueryClient();
   const {showDialog} = useFeedbackDialog();
-  const [tab, setTab] = useState<'reservations' | 'listings'>('reservations');
+  const [tab, setTab] = useState<'reservations' | 'donations' | 'listings'>(
+    'reservations',
+  );
   const [rejectTargetId, setRejectTargetId] = useState<number | null>(null);
   const [rejectReason, setRejectReason] = useState('');
 
@@ -57,6 +61,8 @@ export const DonateScreen: React.FC = () => {
     mutationFn: (id: number) => reservationsApi.confirm(id),
     onSuccess: () => {
       queryClient.invalidateQueries({queryKey: ['donor-reservations']});
+      queryClient.invalidateQueries({queryKey: ['notifications']});
+      queryClient.invalidateQueries({queryKey: ['unread-notifications']});
       showDialog({
         tone: 'success',
         badgeLabel: 'Pickup Approved',
@@ -82,6 +88,8 @@ export const DonateScreen: React.FC = () => {
       setRejectTargetId(null);
       setRejectReason('');
       queryClient.invalidateQueries({queryKey: ['donor-reservations']});
+      queryClient.invalidateQueries({queryKey: ['notifications']});
+      queryClient.invalidateQueries({queryKey: ['unread-notifications']});
       queryClient.invalidateQueries({queryKey: ['my-listings']});
       showDialog({
         tone: 'info',
@@ -105,6 +113,8 @@ export const DonateScreen: React.FC = () => {
       handoversApi.initiate({reservation_id: reservationId, handover_type: 'DIRECT'}),
     onSuccess: () => {
       queryClient.invalidateQueries({queryKey: ['my-handovers']});
+      queryClient.invalidateQueries({queryKey: ['notifications']});
+      queryClient.invalidateQueries({queryKey: ['unread-notifications']});
       showDialog({
         tone: 'success',
         badgeLabel: 'Handover Created',
@@ -130,6 +140,8 @@ export const DonateScreen: React.FC = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({queryKey: ['my-listings']});
       queryClient.invalidateQueries({queryKey: ['home-nearby']});
+      queryClient.invalidateQueries({queryKey: ['notifications']});
+      queryClient.invalidateQueries({queryKey: ['unread-notifications']});
       showDialog({
         tone: 'info',
         badgeLabel: 'Listing Closed',
@@ -147,16 +159,86 @@ export const DonateScreen: React.FC = () => {
       }),
   });
 
+  const donationsQuery = useQuery({
+    queryKey: ['donor-donations'],
+    queryFn: () => donationsApi.list(0, 30),
+    staleTime: 30_000,
+  });
+
+  const acceptDonationMutation = useMutation({
+    mutationFn: (donationId: number) => donationsApi.accept(donationId),
+    onSuccess: accepted => {
+      queryClient.invalidateQueries({queryKey: ['donor-donations']});
+      queryClient.invalidateQueries({queryKey: ['ngo-donations']});
+      queryClient.invalidateQueries({queryKey: ['my-listings']});
+      queryClient.invalidateQueries({queryKey: ['notifications']});
+      queryClient.invalidateQueries({queryKey: ['unread-notifications']});
+      showDialog({
+        tone: 'success',
+        badgeLabel: 'NGO Request Accepted',
+        title: 'Donation Approved!',
+        message: `Approved ${accepted.quantity} portions for NGO bulk collection. Initiate handover when ready.`,
+        confirmLabel: 'Done',
+      });
+    },
+    onError: err =>
+      showDialog({
+        tone: 'danger',
+        title: 'Accept Failed',
+        message: (err as unknown as ApiError).message,
+        confirmLabel: 'OK',
+      }),
+  });
+
+  const initiateNgoHandoverMutation = useMutation({
+    mutationFn: (don: {id: number; requested_by_id: number}) =>
+      handoversApi.initiate({
+        donation_id: don.id,
+        collector_id: don.requested_by_id,
+        handover_type: 'NGO_COLLECTION',
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({queryKey: ['my-handovers']});
+      queryClient.invalidateQueries({queryKey: ['donor-donations']});
+      queryClient.invalidateQueries({queryKey: ['ngo-donations']});
+      queryClient.invalidateQueries({queryKey: ['notifications']});
+      queryClient.invalidateQueries({queryKey: ['unread-notifications']});
+      showDialog({
+        tone: 'success',
+        badgeLabel: 'NGO Handover Active',
+        title: 'Collection Started!',
+        message:
+          'NGO handover has been initiated. Verify and complete it from Activity once collected.',
+        confirmLabel: 'Open Activity',
+        onConfirm: () => navigation.navigate('MainTabs', {screen: 'Activity'}),
+        secondaryLabel: 'Stay Here',
+      });
+    },
+    onError: err =>
+      showDialog({
+        tone: 'danger',
+        title: 'Handover Failed',
+        message: (err as unknown as ApiError).message,
+        confirmLabel: 'OK',
+      }),
+  });
+
   const listings = myListingsQuery.data ?? [];
   const reservations = donorResQuery.data?.items ?? [];
+  const incomingDonations = (donationsQuery.data ?? []).filter(d =>
+    listings.some(l => l.id === d.food_listing_id),
+  );
   const pendingCount = reservations.filter(r => r.status === 'PENDING').length;
+  const pendingDonationCount = incomingDonations.filter(
+    d => d.status === 'PENDING',
+  ).length;
 
   return (
     <SafeAreaView style={styles.safe}>
       <AppHeader
         variant="hero"
         title="Donor Console"
-        subtitle={`${listings.length} listings · ${pendingCount} pending`}
+        subtitle={`${listings.length} listings · ${pendingCount + pendingDonationCount} pending`}
         rightSlot={
           <Pressable
             onPress={() => navigation.navigate('CreateListing')}
@@ -176,7 +258,18 @@ export const DonateScreen: React.FC = () => {
               styles.segmentText,
               tab === 'reservations' && styles.segmentTextActive,
             ]}>
-            Requests ({reservations.length})
+            Pickups ({reservations.length})
+          </Text>
+        </Pressable>
+        <Pressable
+          onPress={() => setTab('donations')}
+          style={[styles.segment, tab === 'donations' && styles.segmentActive]}>
+          <Text
+            style={[
+              styles.segmentText,
+              tab === 'donations' && styles.segmentTextActive,
+            ]}>
+            NGOs ({incomingDonations.length})
           </Text>
         </Pressable>
         <Pressable
@@ -187,7 +280,7 @@ export const DonateScreen: React.FC = () => {
               styles.segmentText,
               tab === 'listings' && styles.segmentTextActive,
             ]}>
-            My Listings ({listings.length})
+            Listings ({listings.length})
           </Text>
         </Pressable>
       </View>
@@ -196,14 +289,78 @@ export const DonateScreen: React.FC = () => {
         contentContainerStyle={styles.content}
         refreshControl={
           <RefreshControl
-            refreshing={myListingsQuery.isRefetching || donorResQuery.isRefetching}
+            refreshing={
+              myListingsQuery.isRefetching ||
+              donorResQuery.isRefetching ||
+              donationsQuery.isRefetching
+            }
             onRefresh={() => {
               myListingsQuery.refetch();
               donorResQuery.refetch();
+              donationsQuery.refetch();
             }}
           />
         }>
-        {tab === 'reservations' ? (
+        {tab === 'donations' ? (
+          donationsQuery.isLoading ? (
+            <LoadingSkeleton height={120} />
+          ) : donationsQuery.error ? (
+            <ErrorState
+              message={(donationsQuery.error as unknown as ApiError).message}
+              onRetry={() => donationsQuery.refetch()}
+            />
+          ) : incomingDonations.length === 0 ? (
+            <EmptyState
+              title="No NGO donation requests"
+              description="Listings with ASSISTED or BOTH mode can be requested in bulk by verified NGOs."
+            />
+          ) : (
+            incomingDonations.map(don => {
+              const linkedListing = listings.find(l => l.id === don.food_listing_id);
+              return (
+                <View key={don.id} style={[styles.ngoCard, shadows.card]}>
+                  <View style={styles.ngoCardHeader}>
+                    <Text style={styles.ngoCardTitle} numberOfLines={1}>
+                      {linkedListing?.title ?? `Listing #${don.food_listing_id}`}
+                    </Text>
+                    <StatusBadge label={don.status} />
+                  </View>
+                  <Text style={styles.ngoCardMeta}>
+                    NGO #{don.ngo_id} · Requested {don.quantity}{' '}
+                    {linkedListing?.quantity_unit ?? 'units'}
+                  </Text>
+                  {don.ngo_message ? (
+                    <Text style={styles.ngoCardNote}>{don.ngo_message}</Text>
+                  ) : null}
+                  {don.status === 'PENDING' ? (
+                    <View style={styles.actionRow}>
+                      <Pressable
+                        onPress={() => acceptDonationMutation.mutate(don.id)}
+                        disabled={acceptDonationMutation.isPending}
+                        style={styles.confirmPill}>
+                        <Text style={styles.confirmPillText}>
+                          Accept NGO Donation
+                        </Text>
+                      </Pressable>
+                    </View>
+                  ) : don.status === 'ACCEPTED' ||
+                    don.status === 'READY_FOR_COLLECTION' ? (
+                    <View style={styles.actionRow}>
+                      <Pressable
+                        onPress={() => initiateNgoHandoverMutation.mutate(don)}
+                        disabled={initiateNgoHandoverMutation.isPending}
+                        style={styles.confirmPill}>
+                        <Text style={styles.confirmPillText}>
+                          Initiate NGO Handover
+                        </Text>
+                      </Pressable>
+                    </View>
+                  ) : null}
+                </View>
+              );
+            })
+          )
+        ) : tab === 'reservations' ? (
           donorResQuery.isLoading ? (
             <LoadingSkeleton height={120} />
           ) : donorResQuery.error ? (
@@ -374,6 +531,24 @@ const styles = StyleSheet.create({
   },
   confirmPillText: {...typography.label, fontSize: 12, color: colors.white},
   cancelListingBtn: {marginTop: -spacing.xs, marginBottom: spacing.md},
+  ngoCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: spacing.md,
+    gap: spacing.xs,
+  },
+  ngoCardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  ngoCardTitle: {...typography.bodyMedium, color: colors.textPrimary, fontWeight: '700', flex: 1},
+  ngoCardMeta: {...typography.caption, color: colors.primaryGreen, fontWeight: '600'},
+  ngoCardNote: {...typography.body, color: colors.textSecondary, marginBottom: spacing.xs},
   modalBackdrop: {
     flex: 1,
     backgroundColor: colors.overlay,

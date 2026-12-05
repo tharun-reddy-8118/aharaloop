@@ -339,6 +339,19 @@ class TestAllBackendModules(unittest.TestCase):
         self.assertEqual(dist_done["status"], "DELIVERED")
 
     def test_03_notifications_admin_and_expiry(self) -> None:
+        # Verify product workflows automatically generated in-app notifications
+        for tok, expected_types in (
+            (self.donor_tok, {"FOOD_LISTING", "RESERVATION", "HANDOVER", "DONATION"}),
+            (self.ngo_tok, {"NGO", "DONATION", "VOLUNTEER"}),
+            (self.vol_tok, {"VOLUNTEER"}),
+            (self.recip_tok, {"RESERVATION", "HANDOVER", "DONATION"}),
+        ):
+            st, auto_notifs = api_request("GET", "/notifications", tok)
+            self.assertEqual(st, 200)
+            found_types = {item["notification_type"] for item in auto_notifs}
+            for req_type in expected_types:
+                self.assertIn(req_type, found_types, f"Missing {req_type} notification in {found_types}")
+
         db = SessionLocal()
         try:
             notification_service.send_internal_notification(

@@ -120,7 +120,16 @@ const SURPLUS_CATEGORIES: SurplusCategoryTile[] = [
 export const HomeScreen: React.FC = () => {
   const navigation = useNavigation<Nav>();
   const { user, hasCapability } = useAuthStore();
-  const { coords, hasGpsFix } = useCurrentLocation();
+  const {
+    coords,
+    hasGpsFix,
+    permissionDenied,
+    loading: gpsLoading,
+    refreshLocation,
+    placeName,
+    cityName,
+    stateName,
+  } = useCurrentLocation();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<FoodCategory | undefined>(
@@ -160,7 +169,7 @@ export const HomeScreen: React.FC = () => {
   const unreadQuery = useQuery({
     queryKey: ['unread-notifications'],
     queryFn: () => notificationsApi.getUnreadCount(),
-    staleTime: 30_000,
+    staleTime: 10_000,
   });
 
   const filteredListings = useMemo(() => {
@@ -386,22 +395,36 @@ export const HomeScreen: React.FC = () => {
       <View style={styles.stickyHeader}>
         <View style={styles.topLocationRow}>
           <Pressable
-            onPress={() => navigation.navigate('Explore')}
+            onPress={() =>
+              permissionDenied ? refreshLocation() : navigation.navigate('Explore')
+            }
             accessibilityRole="button"
-            accessibilityLabel="Change neighbourhood area"
+            accessibilityLabel="Present location and nearby area"
             style={styles.locationLeft}>
             <View style={styles.pinCircle}>
               <MapPin size={18} color={colors.white} />
             </View>
             <View style={styles.locationTextWrap}>
               <View style={styles.cityRow}>
-                <Text style={styles.cityTitle}>
-                  {hasGpsFix ? 'Nearby · GPS Live' : 'Nearby Surplus'}
+                <Text style={styles.cityTitle} numberOfLines={1}>
+                  {placeName
+                    ? placeName
+                    : hasGpsFix
+                      ? `${coords.latitude.toFixed(3)}, ${coords.longitude.toFixed(3)}`
+                      : permissionDenied
+                        ? 'Enable Location'
+                        : gpsLoading
+                          ? 'Locating...'
+                          : 'Nearby Community'}
                 </Text>
                 <ChevronDown size={16} color={colors.textPrimary} />
               </View>
               <Text style={styles.citySub} numberOfLines={1}>
-                Community Food Rescue · Zero Waste
+                {permissionDenied
+                  ? 'Tap to allow GPS for your present location'
+                  : hasGpsFix && cityName
+                    ? `Present GPS · ${cityName}${stateName ? `, ${stateName}` : ''}`
+                    : 'Community Food Rescue · Zero Waste'}
               </Text>
             </View>
           </Pressable>

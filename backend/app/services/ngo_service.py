@@ -5,9 +5,11 @@ from geoalchemy2.elements import WKTElement
 from sqlalchemy.orm import Session
 
 from app.models.ngo import NGO, NGOVerificationStatus
+from app.models.notification import NotificationType
 from app.models.user import User, UserRole
 from app.repositories import ngo_repository as ngo_repo
 from app.schemas.ngo import NGOCreate, NGOUpdate, NGOVerify
+from app.services import notification_service
 
 
 def _make_point(latitude: float, longitude: float) -> WKTElement:
@@ -46,6 +48,14 @@ def register_ngo(
             verification_status=NGOVerificationStatus.PENDING,
         )
         created = ngo_repo.create_ngo(db, ngo)
+        notification_service.send_internal_notification(
+            db,
+            user_id=current_user.id,
+            notification_type=NotificationType.NGO,
+            title="NGO Registration Submitted",
+            message=f"'{created.name}' has been registered and is pending verification.",
+            data={"ngo_id": created.id},
+        )
 
     return ngo_repo.get_ngo_response(db, created)
 

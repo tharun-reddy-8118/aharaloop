@@ -18,7 +18,9 @@ import {
   ShieldCheck,
 } from 'lucide-react-native';
 
+import {donationsApi} from '../../../api/endpoints/donations.api';
 import {listingsApi} from '../../../api/endpoints/listings.api';
+import {ngosApi} from '../../../api/endpoints/ngos.api';
 import {reservationsApi} from '../../../api/endpoints/reservations.api';
 import {safetyApi} from '../../../api/endpoints/safety.api';
 import {ApiError} from '../../../api/interceptors';
@@ -33,7 +35,7 @@ import {
   StatusBadge,
   useFeedbackDialog,
 } from '../../../components/common';
-import {ENV, resolveMediaUrl} from '../../../config/env';
+import {resolveMediaUrl} from '../../../config/env';
 import {AppStackParamList} from '../../../navigation/AppNavigator';
 import {useAuthStore} from '../../../store/authStore';
 import {colors, radius, shadows, spacing, typography} from '../../../theme/tokens';
@@ -47,9 +49,64 @@ export const FoodListingDetailScreen: React.FC<Props> = ({route, navigation}) =>
   const {showDialog} = useFeedbackDialog();
   const currentUser = useAuthStore(s => s.user);
   const [quantity, setQuantity] = useState('1');
+  const [ngoQuantity, setNgoQuantity] = useState('5');
+  const [ngoNote, setNgoNote] = useState('');
+  const [selectedNgoId, setSelectedNgoId] = useState<number | null>(null);
   const [message, setMessage] = useState('');
   const [reportText, setReportText] = useState('');
   const [showReport, setShowReport] = useState(false);
+
+  const myNgosQuery = useQuery({
+    queryKey: ['my-ngos'],
+    queryFn: () => ngosApi.getMyNgos(),
+    enabled: Boolean(currentUser),
+    retry: false,
+  });
+
+  const verifiedMyNgos = (myNgosQuery.data ?? []).filter(
+    ngo => ngo.verification_status === 'VERIFIED',
+  );
+  const activeNgo =
+    verifiedMyNgos.find(ngo => ngo.id === selectedNgoId) ?? verifiedMyNgos[0] ?? null;
+
+  const ngoDonationMutation = useMutation({
+    mutationFn: (ngoId: number) =>
+      donationsApi.create({
+        food_listing_id: listingId,
+        ngo_id: ngoId,
+        quantity: Math.max(1, Number(ngoQuantity) || 1),
+        ngo_message: ngoNote.trim() || undefined,
+      }),
+    onSuccess: created => {
+      queryClient.invalidateQueries({queryKey: ['listing', listingId]});
+      queryClient.invalidateQueries({queryKey: ['nearby-listings']});
+      queryClient.invalidateQueries({queryKey: ['ngo-donations']});
+      queryClient.invalidateQueries({queryKey: ['donor-donations']});
+      queryClient.invalidateQueries({queryKey: ['notifications']});
+      queryClient.invalidateQueries({queryKey: ['unread-notifications']});
+      setNgoNote('');
+      showDialog({
+        tone: 'success',
+        badgeLabel: 'NGO Bulk Request',
+        title: 'Donation Request Sent!',
+        message: `Requested ${created.quantity} ${
+          listing?.quantity_unit ?? 'servings'
+        } for ${activeNgo?.name ?? 'your NGO'}. Track approval in NGO Portal.`,
+        confirmLabel: 'Open NGO Portal',
+        onConfirm: () => navigation.navigate('NgoPortal'),
+        secondaryLabel: 'Done',
+      });
+    },
+    onError: err => {
+      const e = err as unknown as ApiError;
+      showDialog({
+        tone: 'danger',
+        title: 'Request Failed',
+        message: e.message,
+        confirmLabel: 'OK',
+      });
+    },
+  });
 
   const {data: listing, isLoading, error, refetch} = useQuery({
     queryKey: ['listing', listingId],
@@ -72,6 +129,8 @@ export const FoodListingDetailScreen: React.FC<Props> = ({route, navigation}) =>
       queryClient.invalidateQueries({queryKey: ['nearby-listings']});
       queryClient.invalidateQueries({queryKey: ['my-reservations']});
       queryClient.invalidateQueries({queryKey: ['listing', listingId]});
+      queryClient.invalidateQueries({queryKey: ['notifications']});
+      queryClient.invalidateQueries({queryKey: ['unread-notifications']});
       showDialog({
         tone: 'success',
         badgeLabel: 'Reservation Requested',
@@ -259,6 +318,65 @@ export const FoodListingDetailScreen: React.FC<Props> = ({route, navigation}) =>
             </View>
           ) : null}
 
+          {(listing.distribution_mode === 'ASSISTED' ||
+            listing.distribution_mode === 'BOTH') &&
+          listing.status === 'AVAILABLE' &&
+          listing.donor_id !== currentUser?.id &&
+          verifiedMyNgos.length > 0 ? (
+            <View style={[styles.card, shadows.card]}>
+              <Text style={styles.sectionTitle}>Request for NGO (Bulk Relief)</Text>
+              {verifiedMyNgos.length > 1 ? (
+                <View style={styles.ngoChipRow}>
+                  {verifiedMyNgos.map(ngo => {
+                    const selected = activeNgo?.id === ngo.id;
+                    return (
+                      <Pressable
+                        key={ngo.id}
+                        onPress={() => setSelectedNgoId(ngo.id)}
+                        style={[
+                          styles.ngoChip,
+                          selected && styles.ngoChipActive,
+                        ]}>
+                        <Text
+                          style={[
+                            styles.ngoChipText,
+                            selected && styles.ngoChipTextActive,
+                          ]}>
+                          {ngo.name}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              ) : (
+                <Text style={styles.infoLine}>
+                  Requesting on behalf of {activeNgo?.name}
+                </Text>
+              )}
+              <AppInput
+                label={`Bulk Quantity (${listing.quantity_unit})`}
+                keyboardType="number-pad"
+                value={ngoQuantity}
+                onChangeText={setNgoQuantity}
+              />
+              <AppInput
+                label="Relief Note (optional)"
+                placeholder="Distribution drive details or pickup time"
+                value={ngoNote}
+                onChangeText={setNgoNote}
+              />
+              <SecondaryButton
+                title={
+                  ngoDonationMutation.isPending
+                    ? 'Sending Request...'
+                    : 'Request NGO Donation'
+                }
+                disabled={ngoDonationMutation.isPending}
+                onPress={() => activeNgo && ngoDonationMutation.mutate(activeNgo.id)}
+              />
+            </View>
+          ) : null}
+
           <View style={[styles.card, shadows.card]}>
             <SecondaryButton
               title={showReport ? 'Cancel Report' : 'Report Food Quality Issue'}
@@ -356,6 +474,18 @@ const styles = StyleSheet.create({
     color: colors.primaryGreen,
   },
   sectionTitle: {...typography.h3, marginBottom: spacing.md},
+  ngoChipRow: {flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginBottom: spacing.md},
+  ngoChip: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs + 2,
+    borderRadius: radius.full,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  ngoChipActive: {backgroundColor: colors.primaryGreen, borderColor: colors.primaryGreen},
+  ngoChipText: {...typography.caption, color: colors.textSecondary, fontWeight: '600'},
+  ngoChipTextActive: {color: colors.white},
   reportBox: {marginTop: spacing.md},
 });
 

@@ -56,5 +56,12 @@ export const volunteersApi = {
     );
     return data;
   },
+
+  listVolunteers: async (skip = 0, limit = 30): Promise<VolunteerProfile[]> => {
+    const {data} = await apiClient.get<VolunteerProfile[]>('/volunteers', {
+      params: {skip, limit},
+    });
+    return data;
+  },
 };
 

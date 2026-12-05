@@ -52,8 +52,14 @@ const STORAGES: StorageType[] = ['AMBIENT', 'REFRIGERATED', 'FROZEN'];
 export const CreateListingScreen: React.FC<Props> = ({navigation}) => {
   const queryClient = useQueryClient();
   const {showDialog} = useFeedbackDialog();
-  const {coords, hasGpsFix, loading: gpsLoading, refreshLocation} =
-    useCurrentLocation();
+  const {
+    coords,
+    hasGpsFix,
+    loading: gpsLoading,
+    refreshLocation,
+    placeName,
+    fullAddress,
+  } = useCurrentLocation();
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -63,6 +69,14 @@ export const CreateListingScreen: React.FC<Props> = ({navigation}) => {
   const [distributionMode, setDistributionMode] = useState<DistributionMode>('BOTH');
   const [storageType, setStorageType] = useState<StorageType>('AMBIENT');
   const [pickupAddress, setPickupAddress] = useState('');
+  const didAutofillRef = React.useRef(false);
+
+  React.useEffect(() => {
+    if (hasGpsFix && fullAddress && !didAutofillRef.current && pickupAddress.trim().length === 0) {
+      didAutofillRef.current = true;
+      setPickupAddress(fullAddress);
+    }
+  }, [hasGpsFix, fullAddress, pickupAddress]);
   const [isVegetarian, setIsVegetarian] = useState(true);
   const [hoursAvailable, setHoursAvailable] = useState('4');
   const [pickedImages, setPickedImages] = useState<
@@ -193,6 +207,8 @@ export const CreateListingScreen: React.FC<Props> = ({navigation}) => {
       queryClient.invalidateQueries({queryKey: ['my-listings']});
       queryClient.invalidateQueries({queryKey: ['home-nearby']});
       queryClient.invalidateQueries({queryKey: ['nearby-listings']});
+      queryClient.invalidateQueries({queryKey: ['notifications']});
+      queryClient.invalidateQueries({queryKey: ['unread-notifications']});
       showDialog({
         tone: 'success',
         badgeLabel: 'Live Camera Share',
@@ -269,7 +285,7 @@ export const CreateListingScreen: React.FC<Props> = ({navigation}) => {
               />
               <Text style={styles.gpsText}>
                 {hasGpsFix
-                  ? `GPS Locked · ${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`
+                  ? `${placeName ? `${placeName} · ` : ''}${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`
                   : `Default Pin · ${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`}
               </Text>
             </View>

@@ -20,13 +20,31 @@ const TONE_STYLES: Record<BadgeTone, {bg: string; text: string}> = {
 export function getStatusTone(status: string): BadgeTone {
   const upper = status.toUpperCase();
   if (
-    ['AVAILABLE', 'CONFIRMED', 'VERIFIED', 'COMPLETED', 'DELIVERED', 'ACTIVE', 'APPROVED', 'COLLECTED'].includes(
-      upper,
-    )
+    [
+      'AVAILABLE',
+      'CONFIRMED',
+      'VERIFIED',
+      'COMPLETED',
+      'DELIVERED',
+      'ACTIVE',
+      'APPROVED',
+      'ACCEPTED',
+      'COLLECTED',
+      'DISTRIBUTED',
+    ].includes(upper)
   ) {
     return 'success';
   }
-  if (['PENDING', 'UNDER_REVIEW', 'IN_PROGRESS', 'ASSIGNED', 'RESERVED'].includes(upper)) {
+  if (
+    [
+      'PENDING',
+      'UNDER_REVIEW',
+      'IN_PROGRESS',
+      'ASSIGNED',
+      'RESERVED',
+      'READY_FOR_COLLECTION',
+    ].includes(upper)
+  ) {
     return 'warning';
   }
   if (['REJECTED', 'CANCELLED', 'EXPIRED', 'FAILED', 'SUSPENDED'].includes(upper)) {

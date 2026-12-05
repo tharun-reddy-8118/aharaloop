@@ -20,9 +20,11 @@ from app.core.security import (
     hash_password,
     verify_password,
 )
+from app.models.notification import NotificationType
 from app.models.user import AccountStatus, User, UserRole
 from app.repositories import user_repository
 from app.schemas.auth import UserLogin, UserRegister
+from app.services import notification_service
 
 PUBLIC_ROLES = {
     "DONOR": UserRole.DONOR,
@@ -54,7 +56,8 @@ def _prepare_and_send_activation(user: User, request_base_url: str | None) -> No
 
 
 def _mark_user_email_activated(db: Session, user: User) -> User:
-    if not user.is_email_verified or user.account_status == AccountStatus.PENDING:
+    was_pending = user.account_status == AccountStatus.PENDING or not user.is_email_verified
+    if was_pending:
         user.is_email_verified = True
         user.email_verified_at = datetime.now(timezone.utc)
         if user.account_status == AccountStatus.PENDING:
@@ -62,6 +65,15 @@ def _mark_user_email_activated(db: Session, user: User) -> User:
     user.email_verification_code_hash = None
     user.email_verification_expires_at = None
     db.add(user)
+    if was_pending:
+        notification_service.send_internal_notification(
+            db,
+            user_id=user.id,
+            notification_type=NotificationType.SYSTEM,
+            title="Welcome to AharaLoop!",
+            message="Your account is verified and ready to share or rescue surplus food.",
+            data={"user_id": user.id},
+        )
     db.commit()
     db.refresh(user)
     return user

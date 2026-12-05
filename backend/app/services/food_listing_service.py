@@ -5,11 +5,12 @@ from geoalchemy2.elements import WKTElement
 
 from app.api.v1.dependencies import get_user_capabilities
 from app.core.capabilities import Capability
+from app.models.notification import NotificationType
 from app.models.user import User, UserRole
 from app.models.food_listing import FoodListing,FoodListingStatus
 from app.schemas.food_listing import FoodListingUpdate, FoodListingCreate
 from app.repositories import food_listing_repository
-from app.services import expiry_service
+from app.services import expiry_service, notification_service
 
 
 # --------------------------------------------------
@@ -107,6 +108,15 @@ def create_food_listing(db:Session,current_user:User,payload:FoodListingCreate)-
         db,
         listing,
     )
+    notification_service.send_internal_notification(
+        db,
+        user_id=current_user.id,
+        notification_type=NotificationType.FOOD_LISTING,
+        title="Food Listing Published",
+        message=f"'{created_listing.title}' ({created_listing.quantity} {created_listing.quantity_unit}) is now live for nearby rescue.",
+        data={"food_listing_id": created_listing.id},
+    )
+    db.commit()
     return food_listing_repository.get_food_listing_response(
         db,
         created_listing,

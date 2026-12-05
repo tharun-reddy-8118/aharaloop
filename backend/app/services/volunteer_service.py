@@ -4,6 +4,7 @@ from fastapi import HTTPException, status
 from geoalchemy2.elements import WKTElement
 from sqlalchemy.orm import Session
 
+from app.models.notification import NotificationType
 from app.models.user import User, UserRole
 from app.models.volunteer import (
     MembershipStatus,
@@ -21,6 +22,7 @@ from app.schemas.volunteer import (
     VolunteerUpdate,
     VolunteerVerify,
 )
+from app.services import notification_service
 
 
 def _make_point(latitude: float, longitude: float) -> WKTElement:
@@ -181,7 +183,7 @@ def invite_volunteer_to_ngo(
     payload: MembershipInvite,
 ) -> NGOVolunteerMembership:
     with vol_repo.volunteer_transaction(db):
-        _ensure_ngo_admin_or_platform_admin(db, ngo_id, current_user)
+        ngo = _ensure_ngo_admin_or_platform_admin(db, ngo_id, current_user)
 
         volunteer = vol_repo.get_volunteer_by_id(db, payload.volunteer_id)
         if not volunteer:
@@ -202,15 +204,24 @@ def invite_volunteer_to_ngo(
             existing.status = MembershipStatus.PENDING
             existing.role = payload.role
             vol_repo.save_membership(db, existing)
-            return existing
+            membership = existing
+        else:
+            membership = NGOVolunteerMembership(
+                ngo_id=ngo_id,
+                volunteer_id=payload.volunteer_id,
+                role=payload.role,
+                status=MembershipStatus.PENDING,
+            )
+            vol_repo.save_membership(db, membership)
 
-        membership = NGOVolunteerMembership(
-            ngo_id=ngo_id,
-            volunteer_id=payload.volunteer_id,
-            role=payload.role,
-            status=MembershipStatus.PENDING,
+        notification_service.send_internal_notification(
+            db,
+            user_id=volunteer.user_id,
+            notification_type=NotificationType.VOLUNTEER,
+            title="New NGO Team Invitation",
+            message=f"{ngo.name} invited you to join their team as {payload.role or 'Volunteer'}.",
+            data={"ngo_id": ngo_id, "membership_id": membership.id},
         )
-        vol_repo.save_membership(db, membership)
         return membership
 
 
@@ -266,6 +277,17 @@ def respond_to_membership(
             membership.joined_at = datetime.now(timezone.utc)
 
         vol_repo.save_membership(db, membership)
+        ngo = ngo_repo.get_ngo_by_id(db, ngo_id)
+        if ngo:
+            action_word = "accepted" if payload.status == MembershipStatus.ACTIVE else "declined"
+            notification_service.send_internal_notification(
+                db,
+                user_id=ngo.primary_admin_id,
+                notification_type=NotificationType.NGO,
+                title=f"Volunteer Invitation {action_word.title()}",
+                message=f"Volunteer #{volunteer.id} {action_word} your invitation to '{ngo.name}'.",
+                data={"ngo_id": ngo_id, "membership_id": membership.id, "volunteer_id": volunteer.id},
+            )
         return membership
 
 

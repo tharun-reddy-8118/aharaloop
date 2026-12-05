@@ -7,6 +7,7 @@ from app.models.food_distribution import DistributionStatus, FoodDistribution
 from app.models.food_donation import DonationStatus, FoodDonation
 from app.models.food_listing import DistributionMode, FoodListingStatus
 from app.models.ngo import NGOVerificationStatus
+from app.models.notification import NotificationType
 from app.models.user import User, UserRole
 from app.models.volunteer import MembershipStatus
 from app.repositories import food_distribution_repository as dist_repo
@@ -19,6 +20,7 @@ from app.schemas.food_distribution import (
     FoodDistributionCreate,
     FoodDonationCreate,
 )
+from app.services import notification_service
 
 
 def create_donation(
@@ -85,7 +87,19 @@ def create_donation(
             ngo_message=payload.ngo_message,
             status=DonationStatus.PENDING,
         )
-        return dist_repo.create_donation(db, donation)
+        created = dist_repo.create_donation(db, donation)
+        notification_service.send_internal_notification(
+            db,
+            user_id=listing.donor_id,
+            notification_type=NotificationType.DONATION,
+            title="New NGO Donation Request",
+            message=(
+                f"{ngo.name} requested {payload.quantity} units of "
+                f"'{listing.title}' for bulk distribution."
+            ),
+            data={"donation_id": created.id, "food_listing_id": listing.id, "ngo_id": ngo.id},
+        )
+        return created
 
 
 def list_donations(
@@ -175,6 +189,18 @@ def accept_donation(
             listing.status = FoodListingStatus.RESERVED
             dist_repo.save_listing(db, listing)
 
+        notification_service.send_internal_notification(
+            db,
+            user_id=donation.requested_by_id,
+            notification_type=NotificationType.DONATION,
+            title="NGO Donation Accepted",
+            message=(
+                f"Donor accepted your NGO request for {donation.quantity} units of "
+                f"'{listing.title}'."
+            ),
+            data={"donation_id": donation.id, "food_listing_id": listing.id, "ngo_id": donation.ngo_id},
+        )
+
         return donation
 
 
@@ -229,7 +255,17 @@ def create_distribution(
             delivery_address=payload.delivery_address,
             status=DistributionStatus.PENDING,
         )
-        return dist_repo.create_distribution(db, distribution)
+        created = dist_repo.create_distribution(db, distribution)
+        if created.recipient_id:
+            notification_service.send_internal_notification(
+                db,
+                user_id=created.recipient_id,
+                notification_type=NotificationType.DONATION,
+                title="Food Relief Scheduled",
+                message=f"{ngo.name} scheduled {payload.quantity} units of relief delivery to your location.",
+                data={"distribution_id": created.id, "donation_id": donation.id, "ngo_id": ngo.id},
+            )
+        return created
 
 
 def list_distributions(
@@ -320,7 +356,18 @@ def assign_volunteer(
 
         distribution.volunteer_id = payload.volunteer_id
         distribution.status = DistributionStatus.ASSIGNED
-        return dist_repo.save_distribution(db, distribution)
+        saved = dist_repo.save_distribution(db, distribution)
+        volunteer = vol_repo.get_volunteer_by_id(db, payload.volunteer_id)
+        if volunteer:
+            notification_service.send_internal_notification(
+                db,
+                user_id=volunteer.user_id,
+                notification_type=NotificationType.VOLUNTEER,
+                title="New Delivery Task Assigned",
+                message=f"{ngo.name} assigned you to deliver {distribution.quantity} units.",
+                data={"distribution_id": saved.id, "ngo_id": ngo.id},
+            )
+        return saved
 
 
 def complete_distribution(
@@ -376,6 +423,25 @@ def complete_distribution(
             donation.status = DonationStatus.DISTRIBUTED
             donation.distributed_at = now
             dist_repo.save_donation(db, donation)
+
+        if distribution.recipient_id:
+            notification_service.send_internal_notification(
+                db,
+                user_id=distribution.recipient_id,
+                notification_type=NotificationType.DONATION,
+                title="Relief Delivery Completed",
+                message=f"Delivery of {distribution.quantity} units has been completed.",
+                data={"distribution_id": distribution.id},
+            )
+        if ngo and ngo.primary_admin_id != current_user.id:
+            notification_service.send_internal_notification(
+                db,
+                user_id=ngo.primary_admin_id,
+                notification_type=NotificationType.VOLUNTEER,
+                title="Distribution Completed",
+                message=f"Distribution #{distribution.id} ({distribution.quantity} units) is delivered.",
+                data={"distribution_id": distribution.id, "ngo_id": ngo.id},
+            )
 
         return distribution
 

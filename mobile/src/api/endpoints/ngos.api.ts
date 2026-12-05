@@ -19,6 +19,21 @@ export interface NGOCreatePayload {
   longitude: number;
 }
 
+export interface NGOUpdatePayload {
+  name?: string;
+  description?: string | null;
+  contact_person?: string;
+  contact_email?: string;
+  contact_phone?: string;
+  address_line?: string;
+  city?: string;
+  state?: string;
+  postal_code?: string;
+  country?: string;
+  operational_status?: string;
+  is_accepting_donations?: boolean;
+}
+
 export interface MembershipItem {
   id: number;
   ngo_id: number;
@@ -75,6 +90,15 @@ export const ngosApi = {
       {status},
     );
     return data;
+  },
+
+  update: async (ngoId: number, payload: NGOUpdatePayload): Promise<NGO> => {
+    const {data} = await apiClient.patch<NGO>(`/ngos/${ngoId}`, payload);
+    return data;
+  },
+
+  removeMember: async (ngoId: number, membershipId: number): Promise<void> => {
+    await apiClient.delete(`/ngos/${ngoId}/members/${membershipId}`);
   },
 };
 

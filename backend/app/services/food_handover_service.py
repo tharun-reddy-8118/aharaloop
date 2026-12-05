@@ -7,6 +7,7 @@ from app.models.food_donation import DonationStatus
 from app.models.food_handover import FoodHandover, HandoverStatus, HandoverType
 from app.models.food_listing import FoodListingStatus
 from app.models.food_reservation import ReservationStatus
+from app.models.notification import NotificationType
 from app.models.user import User, UserRole
 from app.repositories import food_handover_repository as handover_repo
 from app.repositories import food_reservation_repository as reservation_repo
@@ -15,6 +16,7 @@ from app.schemas.food_handover import (
     FoodHandoverCreate,
     FoodHandoverVerify,
 )
+from app.services import notification_service
 
 
 def _ensure_participant_or_admin(handover: FoodHandover, current_user: User) -> None:
@@ -139,6 +141,15 @@ def initiate_handover(
             )
 
         created = handover_repo.create_handover(db, handover)
+        if created.collector_id:
+            notification_service.send_internal_notification(
+                db,
+                user_id=created.collector_id,
+                notification_type=NotificationType.HANDOVER,
+                title="Pickup Handover Initiated",
+                message=f"Handover #{created.id} for '{listing.title}' is ready. Open Activity to verify pickup.",
+                data={"food_listing_id": listing.id, "handover_id": created.id},
+            )
 
     return created
 
@@ -205,6 +216,14 @@ def verify_handover(
             handover.proof_image_url = payload.proof_image_url
 
         handover_repo.save_handover(db, handover)
+        notification_service.send_internal_notification(
+            db,
+            user_id=handover.handed_over_by_id,
+            notification_type=NotificationType.HANDOVER,
+            title="Handover Verified",
+            message=f"Handover #{handover.id} was verified and is ready to mark completed.",
+            data={"food_listing_id": handover.food_listing_id, "handover_id": handover.id},
+        )
 
     return handover
 
@@ -283,6 +302,19 @@ def complete_handover(
                 donation.status = DonationStatus.COLLECTED
                 donation.collected_at = now
                 handover_repo.save_donation(db, donation)
+
+        notify_ids = {handover.handed_over_by_id}
+        if handover.collector_id:
+            notify_ids.add(handover.collector_id)
+        for uid in notify_ids:
+            notification_service.send_internal_notification(
+                db,
+                user_id=uid,
+                notification_type=NotificationType.HANDOVER,
+                title="Food Rescue Completed!",
+                message=f"Handover #{handover.id} for '{listing.title}' has been completed.",
+                data={"food_listing_id": listing.id, "handover_id": handover.id},
+            )
 
     return handover
 

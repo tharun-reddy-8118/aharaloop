@@ -98,13 +98,40 @@ export const VolunteerPortalScreen: React.FC<Props> = ({navigation}) => {
       membershipId: number;
       status: 'ACTIVE' | 'REJECTED';
     }) => ngosApi.respondToMembership(ngoId, membershipId, status),
-    onSuccess: () => queryClient.invalidateQueries({queryKey: ['volunteer-memberships']}),
+    onSuccess: (_data, vars) => {
+      queryClient.invalidateQueries({queryKey: ['volunteer-memberships']});
+      queryClient.invalidateQueries({queryKey: ['notifications']});
+      queryClient.invalidateQueries({queryKey: ['unread-notifications']});
+      showDialog({
+        tone: vars.status === 'ACTIVE' ? 'success' : 'info',
+        badgeLabel: 'Team Membership',
+        title:
+          vars.status === 'ACTIVE'
+            ? 'Invitation Accepted!'
+            : 'Invitation Declined',
+        message:
+          vars.status === 'ACTIVE'
+            ? 'You are now an active volunteer with this NGO team.'
+            : 'The NGO invitation has been declined.',
+        confirmLabel: 'OK',
+      });
+    },
+    onError: err =>
+      showDialog({
+        tone: 'danger',
+        title: 'Update Failed',
+        message: (err as unknown as ApiError).message,
+        confirmLabel: 'OK',
+      }),
   });
 
   const completeDistMutation = useMutation({
     mutationFn: (id: number) => distributionsApi.complete(id),
     onSuccess: () => {
       queryClient.invalidateQueries({queryKey: ['my-distributions']});
+      queryClient.invalidateQueries({queryKey: ['ngo-distributions']});
+      queryClient.invalidateQueries({queryKey: ['notifications']});
+      queryClient.invalidateQueries({queryKey: ['unread-notifications']});
       showDialog({
         tone: 'success',
         badgeLabel: 'Delivery Recorded',
